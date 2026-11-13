@@ -1,0 +1,315 @@
+import type { Benutzer, PflegeListe } from '../types/pflege';
+import { formatiereUhrzeit, zuDeutschemWochentag } from '../utils/intervall';
+
+/** Demo-Benutzerkonten fuer den clientseitigen Prototyp. */
+export const BEISPIEL_BENUTZER: Benutzer[] = [
+  {
+    id: 'user-max',
+    name: 'Max',
+    email: 'max@wg-koblenz.de',
+    passwort: 'Pflege123!',
+  },
+  {
+    id: 'user-lisa',
+    name: 'Lisa',
+    email: 'lisa@wg-koblenz.de',
+    passwort: 'Pflege123!',
+  },
+  {
+    id: 'user-tom',
+    name: 'Tom',
+    email: 'tom@buero-koblenz.de',
+    passwort: 'Pflege123!',
+  },
+  {
+    id: 'user-petra',
+    name: 'Petra',
+    email: 'petra@nachbarschaft.de',
+    passwort: 'Pflege123!',
+  },
+];
+
+function uhrzeitRelativ(jetzt: Date, stundenOffset: number): { zeit: string; datum: Date } {
+  const ziel = new Date(jetzt.getTime() + stundenOffset * 60 * 60 * 1000);
+  // Auf volle 15 Minuten runden, damit die Beispiel-Uhrzeiten natuerlich aussehen
+  const gerundetMin = Math.round(ziel.getMinutes() / 15) * 15;
+  const bereinigt = new Date(
+    ziel.getFullYear(),
+    ziel.getMonth(),
+    ziel.getDate(),
+    ziel.getHours(),
+    gerundetMin,
+    0,
+    0,
+  );
+  return {
+    zeit: formatiereUhrzeit(bereinigt.getHours(), bereinigt.getMinutes()),
+    datum: bereinigt,
+  };
+}
+
+/**
+ * Erstellt realistische Beispiellisten relativ zur aktuellen Uhrzeit,
+ * sodass alle Statusfarben (Gruen, Gelb-Verlauf, Gelb faellig, Rot ueberfaellig)
+ * sowie Tiere, Pflanzen, mehrere Nutzer und Zugangscodes sofort sichtbar sind.
+ */
+export function erzeugeBeispielListen(jetzt: Date = new Date()): PflegeListe[] {
+  const stdMs = 60 * 60 * 1000;
+  const tagMs = 24 * stdMs;
+
+  // Katze Minka: 2x taeglich, vor ~2 Std. gefuettert, naechster Termin in ~12 Std. (> 10 Std. -> gruen)
+  const katzeVorher = uhrzeitRelativ(jetzt, -2);
+  const katzeNaechste = uhrzeitRelativ(jetzt, 12);
+  const katzeZeiten =
+    katzeVorher.zeit === katzeNaechste.zeit
+      ? [katzeVorher.zeit, uhrzeitRelativ(jetzt, 11).zeit]
+      : [katzeVorher.zeit, katzeNaechste.zeit];
+
+  // Balkon-Tomaten: 1x taeglich, in ~3.5 Std. faellig -> Ring teilweise gelb
+  const tomatenNaechste = uhrzeitRelativ(jetzt, 3.5);
+  const tomatenZuletzt = new Date(tomatenNaechste.datum.getTime() - tagMs + 10 * 60 * 1000);
+
+  // Goldfisch Bubbles: 1x taeglich, vor ~1 Std. faellig gewesen (< 15% von 24h) -> gelber Button
+  const fischFaellig = uhrzeitRelativ(jetzt, -1);
+  const fischZuletzt = new Date(fischFaellig.datum.getTime() - tagMs);
+
+  // Monstera: woechentlich, vor 2 Tagen faellig gewesen (> 15% von 7 Tagen) -> roter Button
+  const monsteraVor2Tagen = new Date(jetzt.getTime() - 2 * tagMs);
+  const monsteraSlot = uhrzeitRelativ(monsteraVor2Tagen, 0);
+  const monsteraZuletzt = new Date(monsteraSlot.datum.getTime() - 7 * tagMs);
+
+  // Kraeuterbeet: Benutzerdefiniert an bestimmten Wochentagen, in ~6.5 Std. faellig
+  const kraeuterNaechste = uhrzeitRelativ(jetzt, 6.5);
+  const naechsterTagIndex = zuDeutschemWochentag(kraeuterNaechste.datum);
+  const kraeuterTage = Array.from(new Set([0, 2, 4, 6, naechsterTagIndex])).sort((a, b) => a - b);
+  const kraeuterZuletzt = new Date(kraeuterNaechste.datum.getTime() - 20 * stdMs);
+
+  // Buero-Liste Zeiten
+  const bueroMorgen = uhrzeitRelativ(jetzt, 2);
+  const bueroVor2h = new Date(jetzt.getTime() - 2 * stdMs);
+
+  return [
+    {
+      id: 'liste-wg-haushalt',
+      name: 'WG-Haushalt',
+      beschreibung: 'Gemeinsame Wohnung in Koblenz mit Pflanzen und Haustieren.',
+      mitglieder: [
+        { userId: 'user-max', rolle: 'admin', beigetretenAm: new Date(jetzt.getTime() - 30 * tagMs).toISOString() },
+        { userId: 'user-lisa', rolle: 'mitglied', beigetretenAm: new Date(jetzt.getTime() - 28 * tagMs).toISOString() },
+      ],
+      codeEinstellungen: {
+        einmalig: false,
+        begrenztAuf24h: true,
+      },
+      zugangscodes: [
+        {
+          id: 'code-wg-1',
+          code: 'WG-4K9M',
+          erstelltAm: new Date(jetzt.getTime() - 2 * stdMs).toISOString(),
+          erstelltVonName: 'Max',
+        },
+      ],
+      eintraege: [
+        {
+          id: 'eintrag-katze',
+          name: 'Katze Minka',
+          kategorie: 'haustier',
+          standort: 'Küche (Futterplatz am Fenster)',
+          aufgabe: '1 Dose Nassfutter und frisches Wasser',
+          intervall: {
+            typ: 'taeglich',
+            uhrzeiten: katzeZeiten,
+            wochentage: [0, 1, 2, 3, 4, 5, 6],
+            woechentag: zuDeutschemWochentag(jetzt),
+          },
+          foto: '/images/katze-futterplatz.webp',
+          zuletztErledigtAm: new Date(katzeVorher.datum.getTime() + 10 * 60 * 1000).toISOString(),
+          zuletztErledigtVon: 'Max',
+        },
+        {
+          id: 'eintrag-monstera',
+          name: 'Monstera Deliciosa',
+          kategorie: 'pflanze',
+          standort: 'Wohnzimmer (Fenster links)',
+          aufgabe: 'Kräftig gießen und Staub von den Blättern wischen',
+          intervall: {
+            typ: 'woechentlich',
+            uhrzeiten: [monsteraSlot.zeit],
+            wochentage: [0, 1, 2, 3, 4, 5, 6],
+            woechentag: zuDeutschemWochentag(monsteraSlot.datum),
+          },
+          foto: '/images/monstera-fensterbank.webp',
+          zuletztErledigtAm: monsteraZuletzt.toISOString(),
+          zuletztErledigtVon: 'Lisa',
+        },
+        {
+          id: 'eintrag-tomaten',
+          name: 'Balkon-Tomaten',
+          kategorie: 'pflanze',
+          standort: 'Balkon Südseite',
+          aufgabe: 'Mit abgestandenem Wasser gleichmäßig gießen',
+          intervall: {
+            typ: 'taeglich',
+            uhrzeiten: [tomatenNaechste.zeit],
+            wochentage: [0, 1, 2, 3, 4, 5, 6],
+            woechentag: zuDeutschemWochentag(jetzt),
+          },
+          foto: '/images/balkon-tomaten.webp',
+          zuletztErledigtAm: tomatenZuletzt.toISOString(),
+          zuletztErledigtVon: 'Max',
+        },
+        {
+          id: 'eintrag-goldfisch',
+          name: 'Goldfisch Bubbles',
+          kategorie: 'haustier',
+          standort: 'Flur (Sideboard am Eingang)',
+          aufgabe: '1 kleine Prise Flockenfutter geben',
+          intervall: {
+            typ: 'taeglich',
+            uhrzeiten: [fischFaellig.zeit],
+            wochentage: [0, 1, 2, 3, 4, 5, 6],
+            woechentag: zuDeutschemWochentag(jetzt),
+          },
+          zuletztErledigtAm: fischZuletzt.toISOString(),
+          zuletztErledigtVon: 'Max',
+        },
+        {
+          id: 'eintrag-kraeuter',
+          name: 'Kräuterbeet (Basilikum & Minze)',
+          kategorie: 'pflanze',
+          standort: 'Küchenfensterbank',
+          aufgabe: 'Erde prüfen und bei Trockenheit leicht gießen',
+          intervall: {
+            typ: 'benutzerdefiniert',
+            uhrzeiten: [kraeuterNaechste.zeit],
+            wochentage: kraeuterTage,
+            woechentag: naechsterTagIndex,
+          },
+          zuletztErledigtAm: kraeuterZuletzt.toISOString(),
+          zuletztErledigtVon: 'Lisa',
+        },
+      ],
+    },
+    {
+      id: 'liste-buero',
+      name: 'Büro-Pflanzen (Etage 2)',
+      beschreibung: 'Pflegeplan für Empfang, Konferenzraum und Teeküche (Mo bis Fr).',
+      mitglieder: [
+        { userId: 'user-tom', rolle: 'admin', beigetretenAm: new Date(jetzt.getTime() - 40 * tagMs).toISOString() },
+        { userId: 'user-max', rolle: 'mitglied', beigetretenAm: new Date(jetzt.getTime() - 14 * tagMs).toISOString() },
+      ],
+      codeEinstellungen: {
+        einmalig: true,
+        begrenztAuf24h: false,
+      },
+      zugangscodes: [
+        {
+          id: 'code-buero-1',
+          code: 'BUERO-7X2P',
+          erstelltAm: new Date(jetzt.getTime() - 5 * tagMs).toISOString(),
+          erstelltVonName: 'Tom',
+        },
+      ],
+      eintraege: [
+        {
+          id: 'eintrag-ficus',
+          name: 'Ficus Benjamini',
+          kategorie: 'pflanze',
+          standort: 'Empfangsbereich links',
+          aufgabe: '500 ml gießen und Topf leicht drehen',
+          intervall: {
+            typ: 'benutzerdefiniert',
+            uhrzeiten: [bueroMorgen.zeit],
+            wochentage: [0, 2, 4],
+            woechentag: 0,
+          },
+          zuletztErledigtAm: new Date(jetzt.getTime() - 2 * tagMs).toISOString(),
+          zuletztErledigtVon: 'Tom',
+        },
+        {
+          id: 'eintrag-aquarium',
+          name: 'Büro-Aquarium',
+          kategorie: 'haustier',
+          standort: 'Konferenzraum Nord',
+          aufgabe: 'Fischfutter geben und Filtertemperatur prüfen',
+          intervall: {
+            typ: 'benutzerdefiniert',
+            uhrzeiten: ['08:30', '16:30'],
+            wochentage: [0, 1, 2, 3, 4],
+            woechentag: 0,
+          },
+          zuletztErledigtAm: bueroVor2h.toISOString(),
+          zuletztErledigtVon: 'Max',
+        },
+        {
+          id: 'eintrag-kaffee-basilikum',
+          name: 'Teeküchen-Sukkulenten',
+          kategorie: 'pflanze',
+          standort: 'Teeküche Fensterbrett',
+          aufgabe: 'Nur wenig gießen, Substrat muss trocken sein',
+          intervall: {
+            typ: 'woechentlich',
+            uhrzeiten: ['10:00'],
+            wochentage: [0, 1, 2, 3, 4, 5, 6],
+            woechentag: 2,
+          },
+          zuletztErledigtAm: new Date(jetzt.getTime() - 4 * tagMs).toISOString(),
+          zuletztErledigtVon: 'Tom',
+        },
+      ],
+    },
+    {
+      id: 'liste-weber',
+      name: 'Urlaubsvertretung (Familie Weber)',
+      beschreibung: 'Nachbarschaftshilfe während des Urlaubs.',
+      mitglieder: [
+        { userId: 'user-petra', rolle: 'admin', beigetretenAm: new Date(jetzt.getTime() - 10 * tagMs).toISOString() },
+        { userId: 'user-tom', rolle: 'mitglied', beigetretenAm: new Date(jetzt.getTime() - 3 * tagMs).toISOString() },
+      ],
+      codeEinstellungen: {
+        einmalig: false,
+        begrenztAuf24h: false,
+      },
+      zugangscodes: [
+        {
+          id: 'code-weber-1',
+          code: 'WEBER-24',
+          erstelltAm: new Date(jetzt.getTime() - 1 * tagMs).toISOString(),
+          erstelltVonName: 'Petra',
+        },
+      ],
+      eintraege: [
+        {
+          id: 'eintrag-bello',
+          name: 'Hund Bello',
+          kategorie: 'haustier',
+          standort: 'Hausflur und Garten',
+          aufgabe: 'Trockenfutter abwiegen und 30 Min. spazieren gehen',
+          intervall: {
+            typ: 'taeglich',
+            uhrzeiten: ['07:30', '13:00', '19:00'],
+            wochentage: [0, 1, 2, 3, 4, 5, 6],
+            woechentag: 0,
+          },
+          zuletztErledigtAm: new Date(jetzt.getTime() - 3 * stdMs).toISOString(),
+          zuletztErledigtVon: 'Petra',
+        },
+        {
+          id: 'eintrag-voegel',
+          name: 'Wellensittiche Kiwi & Coco',
+          kategorie: 'haustier',
+          standort: 'Wohnzimmer-Ecke',
+          aufgabe: 'Trinkwasser wechseln und Körnernapf auffüllen',
+          intervall: {
+            typ: 'taeglich',
+            uhrzeiten: ['09:00'],
+            wochentage: [0, 1, 2, 3, 4, 5, 6],
+            woechentag: 0,
+          },
+          zuletztErledigtAm: new Date(jetzt.getTime() - 22 * stdMs).toISOString(),
+          zuletztErledigtVon: 'Tom',
+        },
+      ],
+    },
+  ];
+}
