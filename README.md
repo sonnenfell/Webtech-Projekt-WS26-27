@@ -1,6 +1,6 @@
 # PflegeRunde (Webtech Projekt WS26/27)
 
-PflegeRunde ist eine responsive Webanwendung zur gemeinsamen Organisation von Pflanzen- und Haustierpflege in Wohngemeinschaften, Büros und Familien. Das Projekt setzt den Frontend-Meilenstein (Aufgabe 2) des Moduls "Webtechnologien und mobile Anwendungen" (WiSe 2026/27) auf Basis des Figma-Konzepts aus Aufgabe 1 um.
+PflegeRunde (Platzhaltername, wenn mir noch was besseres einfällt ändere ich den) ist eine responsive Webanwendung zur gemeinsamen Organisation von Pflanzen- und Haustierpflege in Wohngemeinschaften, Büros und Familien. Das Projekt setzt den Frontend-Meilenstein (Aufgabe 2) des Moduls "Webtechnologien und mobile Anwendungen" (WiSe 2026/27) auf Basis des Figma-Konzepts aus Aufgabe 1 um.
 
 ## Umgesetzte Funktionen und Screens
 
