@@ -1,0 +1,121 @@
+.listenkopf {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 12px;
+  margin-bottom: 14px;
+}
+
+.listenkopf-titel-wrap {
+  position: relative;
+  min-width: 0;
+  flex: 1;
+}
+
+.listenkopf-ueberschrift {
+  margin: 0;
+  font-size: clamp(20px, 2.5vw, 26px);
+  line-height: 1.25;
+  color: var(--text-haupt);
+  overflow-wrap: anywhere;
+}
+
+.listenkopf-dropdown-knopf {
+  display: inline-flex;
+  align-items: center;
+  gap: 8px;
+  max-width: 100%;
+  min-height: 44px;
+  padding: 6px 12px 6px 10px;
+  margin-left: -10px;
+  border: 1.5px solid transparent;
+  border-radius: 10px;
+  background: transparent;
+  color: var(--text-haupt);
+  font-size: inherit;
+  font-weight: 800;
+  text-align: left;
+}
+
+.listenkopf-dropdown-knopf:hover {
+  background: var(--bg-sekundaer);
+  border-color: var(--rahmen);
+}
+
+.listenkopf-dropdown-knopf span {
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.listenkopf-dropdown-liste {
+  position: absolute;
+  left: 0;
+  top: calc(100% + 6px);
+  z-index: 35;
+  min-width: 240px;
+  max-width: min(340px, calc(100vw - 32px));
+  padding: 6px;
+  border: 1.5px solid var(--rahmen);
+  border-radius: 12px;
+  background: var(--bg-karte);
+  box-shadow: 0 10px 24px rgb(20 34 18 / 16%);
+}
+
+.listenkopf-dropdown-option {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px;
+  width: 100%;
+  min-height: 44px;
+  padding: 8px 12px;
+  border: 0;
+  border-radius: 8px;
+  background: transparent;
+  color: var(--text-haupt);
+  font-size: 15px;
+  font-weight: 600;
+  text-align: left;
+}
+
+.listenkopf-dropdown-option:hover {
+  background: var(--bg-sekundaer);
+}
+
+.listenkopf-dropdown-option--aktiv {
+  background: var(--gruen-flaeche);
+  color: var(--gruen-text);
+  font-weight: 700;
+}
+
+.listenkopf-einstellungen {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  min-height: 44px;
+  padding: 8px 12px;
+  border: 1.5px solid var(--rahmen-input);
+  border-radius: 10px;
+  background: var(--bg-karte);
+  color: var(--text-haupt);
+  font-size: 14px;
+  font-weight: 700;
+  flex-shrink: 0;
+}
+
+.listenkopf-einstellungen:hover {
+  background: var(--bg-sekundaer);
+}
+
+@media (max-width: 420px) {
+  .listenkopf-einstellungen span {
+    display: none;
+  }
+
+  .listenkopf-einstellungen {
+    min-width: 44px;
+    justify-content: center;
+    padding: 8px;
+  }
+}

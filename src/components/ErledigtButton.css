@@ -1,0 +1,83 @@
+.erledigt-knopf {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  justify-content: center;
+  gap: 5px;
+  min-width: 72px;
+  min-height: 76px;
+  padding: 6px 4px;
+  border: 0;
+  border-radius: 12px;
+  background: transparent;
+  flex-shrink: 0;
+  transition: transform 120ms ease, background-color 140ms ease;
+}
+
+.erledigt-knopf:hover {
+  background: rgb(58 107 56 / 8%);
+}
+
+.erledigt-knopf:active {
+  transform: scale(0.96);
+}
+
+.erledigt-ring-wrap {
+  position: relative;
+  width: 54px;
+  height: 54px;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+}
+
+.erledigt-svg {
+  position: absolute;
+  inset: 0;
+  display: block;
+  width: 54px;
+  height: 54px;
+}
+
+.erledigt-haken {
+  position: relative;
+  z-index: 1;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+}
+
+.erledigt-label {
+  font-size: 13px;
+  font-weight: 700;
+  line-height: 1.1;
+}
+
+.erledigt-knopf--im_plan .erledigt-haken,
+.erledigt-knopf--im_plan .erledigt-label {
+  color: var(--gruen-text);
+}
+
+.erledigt-knopf--bald_faellig .erledigt-haken {
+  color: var(--gruen-text);
+}
+
+.erledigt-knopf--bald_faellig .erledigt-label {
+  color: var(--gelb-text);
+}
+
+.erledigt-knopf--faellig .erledigt-haken {
+  color: var(--gelb-knopf-icon);
+}
+
+.erledigt-knopf--faellig .erledigt-label {
+  color: var(--gelb-text);
+}
+
+.erledigt-knopf--ueberfaellig .erledigt-haken {
+  color: #ffffff;
+}
+
+.erledigt-knopf--ueberfaellig .erledigt-label {
+  color: var(--rot-text);
+}

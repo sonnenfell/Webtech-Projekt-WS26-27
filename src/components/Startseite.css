@@ -1,0 +1,154 @@
+.startseite-bereich {
+  touch-action: pan-y;
+}
+
+.startseite-aktion-leiste {
+  display: flex;
+  flex-direction: column;
+  gap: 10px;
+  margin-bottom: 18px;
+}
+
+.neuer-eintrag-knopf {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  gap: 8px;
+  width: 100%;
+  min-height: 52px;
+  padding: 12px 20px;
+  border: 0;
+  border-radius: var(--radius-knopf);
+  background: var(--primaer);
+  color: #ffffff;
+  font-size: 17px;
+  font-weight: 700;
+  transition: background-color 140ms ease;
+}
+
+.neuer-eintrag-knopf:hover {
+  background: var(--primaer-hover);
+}
+
+.wisch-leiste {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 10px;
+  margin-bottom: 14px;
+  padding: 6px 10px;
+  border-radius: 10px;
+  background: var(--bg-sekundaer);
+  color: var(--text-sekundaer);
+  font-size: 13px;
+}
+
+.wisch-punkte {
+  display: flex;
+  align-items: center;
+  gap: 2px;
+}
+
+.wisch-punkt {
+  position: relative;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  min-width: 28px;
+  min-height: 28px;
+  padding: 0;
+  border: 0;
+  border-radius: 999px;
+  background: transparent;
+}
+
+.wisch-punkt::after {
+  content: '';
+  width: 10px;
+  height: 10px;
+  border: 1.5px solid var(--primaer);
+  border-radius: 999px;
+  background: transparent;
+  transition: width 140ms ease, background-color 140ms ease;
+}
+
+.wisch-punkt--aktiv::after {
+  width: 22px;
+  background: var(--primaer);
+}
+
+.gast-hinweis {
+  margin-bottom: 18px;
+  padding: 14px 16px;
+  border: 1.5px solid var(--rahmen);
+  border-radius: var(--radius-karte);
+  background: var(--bg-karte);
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: space-between;
+  gap: 12px;
+}
+
+.gast-hinweis p {
+  margin: 0;
+  color: var(--text-sekundaer);
+  font-size: 15px;
+}
+
+.gast-hinweis-knopf {
+  min-height: 44px;
+  padding: 10px 16px;
+  border: 0;
+  border-radius: 10px;
+  background: var(--primaer);
+  color: #ffffff;
+  font-weight: 700;
+}
+
+.gast-hinweis-knopf:hover {
+  background: var(--primaer-hover);
+}
+
+.pflege-liste {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr);
+  gap: 14px;
+}
+
+.leere-liste-karte {
+  padding: 28px 20px;
+  border: 1.5px dashed var(--rahmen-input);
+  border-radius: var(--radius-karte);
+  background: var(--bg-karte);
+  text-align: center;
+  color: var(--text-sekundaer);
+}
+
+@media (min-width: 720px) {
+  .startseite-aktion-leiste {
+    flex-direction: row;
+    align-items: center;
+    justify-content: space-between;
+  }
+
+  .neuer-eintrag-knopf {
+    width: auto;
+    min-width: 220px;
+  }
+
+  .pflege-liste {
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+    gap: 16px;
+  }
+
+  .wisch-leiste {
+    display: none;
+  }
+}
+
+@media (min-width: 1080px) {
+  .pflege-liste {
+    grid-template-columns: repeat(3, minmax(0, 1fr));
+  }
+}

@@ -1,0 +1,286 @@
+import { useState } from 'react';
+import type { Benutzer, IntervallConfig, Kategorie, PflegeEintrag } from '../types/pflege';
+import { verarbeiteFotoDatei } from '../utils/bild';
+import { ALLE_WOCHENTAGE, normalisiereUhrzeiten, zuDeutschemWochentag } from '../utils/intervall';
+import { BlattIcon, KameraIcon, PfoteIcon } from './Icons';
+import { IntervallAuswahl } from './IntervallAuswahl';
+import { ZurueckButton } from './ZurueckButton';
+import './EintragFormular.css';
+
+interface EintragFormularProps {
+  neu: boolean;
+  eintrag?: PflegeEintrag;
+  aktuellerBenutzer: Benutzer;
+  mitgliederNamen: string[];
+  onSpeichern: (daten: Omit<PflegeEintrag, 'id'> & { id?: string }) => void;
+  onAbbrechen: () => void;
+}
+
+function zuDatetimeLocalWert(iso: string): string {
+  const d = new Date(iso);
+  if (Number.isNaN(d.getTime())) return '';
+  const pad = (n: number) => String(n).padStart(2, '0');
+  return `${d.getFullYear()}-${pad(d.getMonth() + 1)}-${pad(d.getDate())}T${pad(d.getHours())}:${pad(d.getMinutes())}`;
+}
+
+/**
+ * Formular zum Anlegen oder Bearbeiten eines Pflege-Eintrags.
+ * Enthaelt getrennte Felder fuer "Aufgabe" und ausklappbares "Intervall"
+ * sowie die manuelle Korrektur von "Zuletzt erledigt am / von".
+ */
+export function EintragFormular({
+  neu,
+  eintrag,
+  aktuellerBenutzer,
+  mitgliederNamen,
+  onSpeichern,
+  onAbbrechen,
+}: EintragFormularProps) {
+  const jetzt = new Date();
+  const [name, setName] = useState(eintrag?.name ?? '');
+  const [kategorie, setKategorie] = useState<Kategorie>(eintrag?.kategorie ?? 'haustier');
+  const [standort, setStandort] = useState(eintrag?.standort ?? '');
+  const [aufgabe, setAufgabe] = useState(eintrag?.aufgabe ?? '');
+  const [intervall, setIntervall] = useState<IntervallConfig>(
+    eintrag?.intervall ?? {
+      typ: 'taeglich',
+      uhrzeiten: ['09:00'],
+      wochentage: [...ALLE_WOCHENTAGE],
+      woechentag: zuDeutschemWochentag(jetzt),
+    },
+  );
+  const [foto, setFoto] = useState<string | undefined>(eintrag?.foto);
+  const [fotoName, setFotoName] = useState(eintrag?.foto ? 'Aktuelles Standortfoto' : 'Keine Datei ausgewählt');
+  const [zuletztLokal, setZuletztLokal] = useState(
+    zuDatetimeLocalWert(eintrag?.zuletztErledigtAm ?? jetzt.toISOString()),
+  );
+  const [zuletztVon, setZuletztVon] = useState(eintrag?.zuletztErledigtVon ?? aktuellerBenutzer.name);
+  const [fehler, setFehler] = useState('');
+
+  async function beiFotoAuswahl(event: React.ChangeEvent<HTMLInputElement>) {
+    const datei = event.target.files?.[0];
+    if (!datei) return;
+    setFehler('');
+    try {
+      const dataUrl = await verarbeiteFotoDatei(datei);
+      setFoto(dataUrl);
+      setFotoName(datei.name);
+    } catch (err) {
+      setFehler(err instanceof Error ? err.message : 'Foto konnte nicht geladen werden.');
+    }
+  }
+
+  function absenden(event: React.FormEvent<HTMLFormElement>) {
+    event.preventDefault();
+    if (!name.trim() || !standort.trim() || !aufgabe.trim()) {
+      setFehler('Bitte fülle Bezeichnung, Standort und Aufgabe aus.');
+      return;
+    }
+
+    const korrigiertesDatum = zuletztLokal ? new Date(zuletztLokal) : new Date();
+    if (Number.isNaN(korrigiertesDatum.getTime())) {
+      setFehler('Bitte gib ein gültiges Datum für die letzte Erledigung an.');
+      return;
+    }
+
+    const saubereUhrzeiten = normalisiereUhrzeiten(intervall.uhrzeiten);
+    onSpeichern({
+      id: eintrag?.id,
+      name: name.trim(),
+      kategorie,
+      standort: standort.trim(),
+      aufgabe: aufgabe.trim(),
+      intervall: {
+        ...intervall,
+        uhrzeiten: saubereUhrzeiten,
+        wochentage: intervall.wochentage.length > 0 ? intervall.wochentage : [...ALLE_WOCHENTAGE],
+      },
+      foto,
+      zuletztErledigtAm: korrigiertesDatum.toISOString(),
+      zuletztErledigtVon: zuletztVon.trim() || aktuellerBenutzer.name,
+      abgedecktBis: undefined,
+    });
+  }
+
+  const bekanntePersonen = Array.from(new Set([aktuellerBenutzer.name, ...mitgliederNamen, zuletztVon].filter(Boolean)));
+
+  return (
+    <section className="formular-seite">
+      <h1 className="seiten-titel">{neu ? 'Neuer Eintrag' : 'Eintrag bearbeiten'}</h1>
+
+      <form className="formular-karte" onSubmit={absenden} noValidate>
+        <div className="feld-gruppe">
+          <label className="feld-label" htmlFor="eintrag-name">
+            Bezeichnung (Name)
+          </label>
+          <input
+            id="eintrag-name"
+            type="text"
+            className="feld-eingabe"
+            required
+            placeholder="z. B. Katze Minka oder Monstera"
+            value={name}
+            onChange={(event) => setName(event.target.value)}
+          />
+        </div>
+
+        <div className="feld-gruppe">
+          <span className="feld-label" id="kategorie-label">
+            Kategorie (Auswahl)
+          </span>
+          <div className="kategorie-auswahl" role="group" aria-labelledby="kategorie-label">
+            <button
+              type="button"
+              className={`kategorie-knopf${kategorie === 'haustier' ? ' kategorie-knopf--aktiv' : ''}`}
+              aria-pressed={kategorie === 'haustier'}
+              onClick={() => setKategorie('haustier')}
+            >
+              <PfoteIcon size={17} />
+              <span>Haustier</span>
+            </button>
+            <button
+              type="button"
+              className={`kategorie-knopf${kategorie === 'pflanze' ? ' kategorie-knopf--aktiv' : ''}`}
+              aria-pressed={kategorie === 'pflanze'}
+              onClick={() => setKategorie('pflanze')}
+            >
+              <BlattIcon size={17} />
+              <span>Pflanze</span>
+            </button>
+          </div>
+        </div>
+
+        <div className="feld-gruppe">
+          <label className="feld-label" htmlFor="eintrag-standort">
+            Standort / Raum (Textbeschreibung)
+          </label>
+          <input
+            id="eintrag-standort"
+            type="text"
+            className="feld-eingabe"
+            required
+            placeholder="z. B. Küche am Fenster"
+            value={standort}
+            onChange={(event) => setStandort(event.target.value)}
+          />
+        </div>
+
+        <div className="feld-gruppe">
+          <span className="feld-label">Foto vom Standort (optional)</span>
+          <div className="foto-upload-box">
+            <div className="foto-upload-steuerung">
+              <label className="foto-auswahl-knopf" htmlFor="eintrag-foto">
+                <KameraIcon size={18} />
+                <span>Foto wählen...</span>
+                <input
+                  id="eintrag-foto"
+                  type="file"
+                  accept="image/jpeg,image/png,image/webp"
+                  className="visuell-versteckt"
+                  onChange={beiFotoAuswahl}
+                />
+              </label>
+              <span className="foto-dateiname">{fotoName}</span>
+            </div>
+
+            {foto && (
+              <div className="foto-vorschau-wrap">
+                <img
+                  src={foto}
+                  alt={`Vorschau für ${name || 'Eintrag'}`}
+                  className="foto-vorschau-bild"
+                  width={640}
+                  height={360}
+                />
+                <button
+                  type="button"
+                  className="foto-entfernen-knopf"
+                  onClick={() => {
+                    setFoto(undefined);
+                    setFotoName('Keine Datei ausgewählt');
+                  }}
+                >
+                  Foto entfernen
+                </button>
+              </div>
+            )}
+          </div>
+        </div>
+
+        <div className="feld-gruppe">
+          <label className="feld-label" htmlFor="eintrag-aufgabe">
+            Aufgabe
+          </label>
+          <input
+            id="eintrag-aufgabe"
+            type="text"
+            className="feld-eingabe"
+            required
+            placeholder="z. B. 500 ml gießen oder füttern"
+            value={aufgabe}
+            onChange={(event) => setAufgabe(event.target.value)}
+          />
+        </div>
+
+        <div className="feld-gruppe">
+          <span className="feld-label" id="intervall-label">
+            Intervall
+          </span>
+          <IntervallAuswahl labelId="intervall-label" wert={intervall} onChange={setIntervall} />
+        </div>
+
+        <div className="feld-gruppe">
+          <span className="feld-label">Zuletzt erledigt am / von (Status-Korrektur)</span>
+          <div className="status-korrektur-grid">
+            <div>
+              <label className="visuell-versteckt" htmlFor="zuletzt-zeit">
+                Zeitpunkt der letzten Erledigung
+              </label>
+              <input
+                id="zuletzt-zeit"
+                type="datetime-local"
+                className="feld-eingabe"
+                value={zuletztLokal}
+                onChange={(event) => setZuletztLokal(event.target.value)}
+              />
+            </div>
+            <div>
+              <label className="visuell-versteckt" htmlFor="zuletzt-person">
+                Erledigt von
+              </label>
+              <select
+                id="zuletzt-person"
+                className="feld-auswahl"
+                value={zuletztVon}
+                onChange={(event) => setZuletztVon(event.target.value)}
+              >
+                {bekanntePersonen.map((person) => (
+                  <option key={person} value={person}>
+                    {person}
+                  </option>
+                ))}
+              </select>
+            </div>
+          </div>
+        </div>
+
+        {fehler && (
+          <p className="formular-fehlerbox" role="alert">
+            {fehler}
+          </p>
+        )}
+
+        <div className="formular-aktionen">
+          <button type="submit" className="knopf-primaer">
+            Speichern
+          </button>
+          <button type="button" className="knopf-sekundaer" onClick={onAbbrechen}>
+            Abbrechen
+          </button>
+        </div>
+      </form>
+
+      <ZurueckButton onClick={onAbbrechen} />
+    </section>
+  );
+}

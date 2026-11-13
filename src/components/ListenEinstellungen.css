@@ -1,0 +1,232 @@
+.einstellungen-seite {
+  max-width: 720px;
+  margin: 0 auto;
+}
+
+.einstellungen-stapel {
+  display: grid;
+  gap: 20px;
+}
+
+.einstellungen-sektion {
+  padding: 20px;
+  border: 1.5px solid var(--rahmen);
+  border-radius: 16px;
+  background: var(--bg-karte);
+  box-shadow: var(--schatten-karte);
+}
+
+.einstellungen-sektion h2 {
+  margin: 0 0 8px;
+  font-size: 20px;
+  color: var(--text-haupt);
+}
+
+.sektion-erklaerung {
+  margin: 0 0 16px;
+  font-size: 14px;
+  color: var(--text-sekundaer);
+  line-height: 1.5;
+}
+
+.name-speichern-zeile {
+  display: flex;
+  flex-direction: column;
+  gap: 10px;
+}
+
+.mitglieder-liste,
+.codes-liste {
+  display: grid;
+  gap: 10px;
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+
+.mitglied-eintrag,
+.code-eintrag {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: space-between;
+  gap: 10px;
+  padding: 12px 14px;
+  border: 1.5px solid var(--rahmen);
+  border-radius: 12px;
+  background: #f8fbf7;
+}
+
+.mitglied-info,
+.code-info {
+  min-width: 0;
+  flex: 1;
+}
+
+.mitglied-name {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 8px;
+  font-weight: 800;
+  color: var(--text-haupt);
+}
+
+.rolle-badge {
+  padding: 2px 8px;
+  border-radius: 999px;
+  background: var(--gruen-flaeche);
+  color: var(--gruen-text);
+  font-size: 12px;
+  font-weight: 700;
+}
+
+.mitglied-email,
+.code-gueltigkeit {
+  display: block;
+  margin-top: 2px;
+  font-size: 14px;
+  color: var(--text-sekundaer);
+  overflow-wrap: anywhere;
+}
+
+.code-wert {
+  display: inline-block;
+  padding: 3px 8px;
+  border-radius: 6px;
+  background: var(--bg-sekundaer);
+  color: var(--text-haupt);
+  font-family: ui-monospace, SFMono-Regular, Menlo, Consolas, monospace;
+  font-size: 16px;
+  font-weight: 800;
+  letter-spacing: 0.05em;
+}
+
+.code-aktionen {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 8px;
+}
+
+.knopf-klein {
+  min-height: 44px;
+  padding: 8px 14px;
+  border: 1.5px solid var(--rahmen-input);
+  border-radius: 10px;
+  background: var(--bg-karte);
+  color: var(--text-haupt);
+  font-size: 14px;
+  font-weight: 700;
+}
+
+.knopf-klein:hover:not(:disabled) {
+  background: var(--bg-sekundaer);
+}
+
+.knopf-klein:disabled {
+  opacity: 0.55;
+  cursor: not-allowed;
+}
+
+.knopf-klein--gefahr {
+  border-color: var(--rot-rahmen);
+  color: var(--rot-text);
+}
+
+.knopf-klein--gefahr:hover:not(:disabled) {
+  background: var(--rot-flaeche);
+}
+
+.checkbox-gruppe {
+  display: grid;
+  gap: 10px;
+  margin-bottom: 16px;
+}
+
+.checkbox-zeile {
+  display: flex;
+  align-items: flex-start;
+  gap: 12px;
+  min-height: 44px;
+  padding: 10px 12px;
+  border: 1.5px solid var(--rahmen);
+  border-radius: 10px;
+  background: #f8fbf7;
+  cursor: pointer;
+}
+
+.checkbox-zeile input[type='checkbox'] {
+  width: 22px;
+  height: 22px;
+  margin: 1px 0 0;
+  accent-color: var(--primaer);
+  flex-shrink: 0;
+}
+
+.checkbox-text strong {
+  display: block;
+  font-size: 15px;
+  color: var(--text-haupt);
+}
+
+.checkbox-text span {
+  display: block;
+  font-size: 13px;
+  color: var(--text-sekundaer);
+}
+
+.code-generieren-knopf {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  gap: 8px;
+  width: 100%;
+  min-height: 48px;
+  margin-bottom: 16px;
+  padding: 10px 16px;
+  border: 0;
+  border-radius: var(--radius-knopf);
+  background: var(--primaer);
+  color: #ffffff;
+  font-size: 16px;
+  font-weight: 700;
+}
+
+.code-generieren-knopf:hover {
+  background: var(--primaer-hover);
+}
+
+.leer-box {
+  padding: 16px;
+  border: 1.5px dashed var(--rahmen-input);
+  border-radius: 12px;
+  color: var(--text-sekundaer);
+  font-size: 14px;
+  text-align: center;
+}
+
+.lokal-meldung {
+  margin: 12px 0 0;
+  padding: 10px 12px;
+  border-radius: 8px;
+  background: var(--gruen-flaeche);
+  color: var(--gruen-text);
+  font-size: 14px;
+  font-weight: 700;
+}
+
+@media (min-width: 640px) {
+  .einstellungen-sektion {
+    padding: 24px;
+  }
+
+  .name-speichern-zeile {
+    flex-direction: row;
+    align-items: center;
+  }
+
+  .name-speichern-zeile .knopf-primaer {
+    width: auto;
+    min-width: 160px;
+  }
+}

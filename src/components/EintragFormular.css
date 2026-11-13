@@ -1,0 +1,215 @@
+.formular-seite {
+  max-width: 660px;
+  margin: 0 auto;
+}
+
+.seiten-titel {
+  margin: 0 0 18px;
+  font-size: clamp(24px, 3vw, 32px);
+  line-height: 1.2;
+  color: var(--text-haupt);
+}
+
+.formular-karte {
+  padding: 20px;
+  border: 1.5px solid var(--rahmen);
+  border-radius: var(--radius-karte);
+  background: var(--bg-karte);
+  box-shadow: var(--schatten-karte);
+}
+
+.feld-gruppe {
+  margin-bottom: 18px;
+}
+
+.feld-gruppe:last-of-type {
+  margin-bottom: 0;
+}
+
+.feld-label {
+  display: block;
+  margin-bottom: 6px;
+  font-size: 15px;
+  font-weight: 700;
+  color: var(--text-sekundaer);
+}
+
+.feld-eingabe,
+.feld-auswahl {
+  width: 100%;
+  min-height: 48px;
+  padding: 10px 14px;
+  border: 1.5px solid var(--rahmen-input);
+  border-radius: 10px;
+  background: var(--bg-karte);
+  color: var(--text-haupt);
+  font-size: 16px;
+}
+
+.feld-eingabe--fehler {
+  border-color: var(--rot-knopf);
+}
+
+.kategorie-auswahl {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: 10px;
+}
+
+.kategorie-knopf {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  gap: 8px;
+  min-height: 48px;
+  padding: 10px 12px;
+  border: 1.5px solid var(--rahmen-input);
+  border-radius: 10px;
+  background: var(--bg-karte);
+  color: var(--text-haupt);
+  font-weight: 700;
+}
+
+.kategorie-knopf--aktiv {
+  border-color: var(--primaer);
+  background: var(--gruen-flaeche);
+  color: var(--gruen-text);
+}
+
+.foto-upload-box {
+  padding: 14px;
+  border: 1.5px dashed var(--rahmen-input);
+  border-radius: 12px;
+  background: #f8fbf7;
+}
+
+.foto-upload-steuerung {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 10px;
+}
+
+.foto-auswahl-knopf {
+  display: inline-flex;
+  align-items: center;
+  gap: 8px;
+  min-height: 44px;
+  padding: 8px 14px;
+  border: 1.5px solid var(--rahmen-input);
+  border-radius: 10px;
+  background: var(--bg-sekundaer);
+  color: var(--text-haupt);
+  font-size: 14px;
+  font-weight: 700;
+  cursor: pointer;
+}
+
+.foto-auswahl-knopf:hover {
+  background: var(--bg-sekundaer-hover);
+}
+
+.foto-auswahl-knopf:focus-within {
+  outline: 3px solid var(--fokus-ring);
+  outline-offset: 2px;
+}
+
+.foto-dateiname {
+  font-size: 14px;
+  color: var(--text-sekundaer);
+  overflow-wrap: anywhere;
+}
+
+.foto-vorschau-wrap {
+  margin-top: 12px;
+}
+
+.foto-vorschau-bild {
+  display: block;
+  width: 100%;
+  aspect-ratio: 16 / 9;
+  object-fit: cover;
+  border-radius: 10px;
+  border: 1px solid var(--rahmen);
+}
+
+.foto-entfernen-knopf {
+  margin-top: 10px;
+  min-height: 44px;
+  padding: 8px 14px;
+  border: 1.5px solid var(--rot-rahmen);
+  border-radius: 10px;
+  background: var(--bg-karte);
+  color: var(--rot-text);
+  font-size: 14px;
+  font-weight: 700;
+}
+
+.status-korrektur-grid {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr);
+  gap: 10px;
+}
+
+.formular-fehlerbox {
+  margin: 16px 0 0;
+  padding: 12px 14px;
+  border: 1.5px solid var(--rot-knopf);
+  border-radius: 10px;
+  background: var(--rot-flaeche);
+  color: var(--rot-text);
+  font-weight: 600;
+}
+
+.formular-aktionen {
+  display: flex;
+  flex-direction: column;
+  gap: 10px;
+  margin-top: 22px;
+}
+
+.knopf-primaer {
+  width: 100%;
+  min-height: 52px;
+  padding: 12px 18px;
+  border: 0;
+  border-radius: var(--radius-knopf);
+  background: var(--primaer);
+  color: #ffffff;
+  font-size: 17px;
+  font-weight: 700;
+}
+
+.knopf-primaer:hover {
+  background: var(--primaer-hover);
+}
+
+.knopf-sekundaer {
+  width: 100%;
+  min-height: 50px;
+  padding: 12px 18px;
+  border: 1.5px solid var(--rahmen);
+  border-radius: var(--radius-knopf);
+  background: var(--bg-sekundaer);
+  color: var(--text-haupt);
+  font-size: 16px;
+  font-weight: 700;
+}
+
+.knopf-sekundaer:hover {
+  background: var(--bg-sekundaer-hover);
+}
+
+@media (min-width: 640px) {
+  .formular-karte {
+    padding: 26px;
+  }
+
+  .status-korrektur-grid {
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+  }
+
+  .formular-aktionen {
+    flex-direction: row;
+  }
+}

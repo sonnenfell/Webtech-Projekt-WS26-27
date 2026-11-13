@@ -1,0 +1,118 @@
+.anmeldung-seite {
+  max-width: 480px;
+  margin: 0 auto;
+}
+
+.anmeldung-intro {
+  margin: -10px 0 18px;
+  color: var(--text-sekundaer);
+}
+
+.modus-tabs {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: 8px;
+  margin-bottom: 18px;
+  padding: 5px;
+  border: 1.5px solid var(--rahmen);
+  border-radius: 12px;
+  background: var(--bg-sekundaer);
+}
+
+.modus-tab {
+  min-height: 44px;
+  padding: 8px 12px;
+  border: 0;
+  border-radius: 9px;
+  background: transparent;
+  color: var(--text-sekundaer);
+  font-weight: 700;
+}
+
+.modus-tab--aktiv {
+  background: var(--bg-karte);
+  color: var(--text-haupt);
+  box-shadow: 0 1px 4px rgb(0 0 0 / 10%);
+}
+
+.anmeldung-fehlerbox {
+  margin: 14px 0 0;
+  padding: 12px 14px;
+  border: 1.5px solid var(--rot-knopf);
+  border-radius: 10px;
+  background: var(--rot-flaeche);
+  color: var(--rot-text);
+  font-size: 14px;
+  line-height: 1.45;
+}
+
+.anmeldung-fehlerbox strong {
+  display: block;
+  margin-bottom: 2px;
+}
+
+.demo-zugaenge {
+  margin-top: 22px;
+  padding: 18px;
+  border: 1.5px solid var(--rahmen);
+  border-radius: var(--radius-karte);
+  background: var(--bg-karte);
+}
+
+.demo-zugaenge h2 {
+  margin: 0 0 6px;
+  font-size: 17px;
+  color: var(--text-haupt);
+}
+
+.demo-zugaenge-hinweis {
+  margin: 0 0 14px;
+  font-size: 14px;
+  color: var(--text-sekundaer);
+}
+
+.demo-konto-liste {
+  display: grid;
+  gap: 8px;
+}
+
+.demo-konto-knopf {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 10px;
+  width: 100%;
+  min-height: 48px;
+  padding: 10px 12px;
+  border: 1.5px solid var(--rahmen);
+  border-radius: 10px;
+  background: #f8fbf7;
+  color: var(--text-haupt);
+  text-align: left;
+  font-size: 14px;
+}
+
+.demo-konto-knopf:hover {
+  border-color: var(--primaer);
+  background: var(--gruen-flaeche);
+}
+
+.demo-konto-info {
+  display: flex;
+  flex-direction: column;
+}
+
+.demo-konto-info strong {
+  font-size: 15px;
+}
+
+.demo-konto-info span {
+  color: var(--text-sekundaer);
+  font-size: 13px;
+}
+
+.demo-konto-aktion {
+  color: var(--gruen-text);
+  font-weight: 700;
+  flex-shrink: 0;
+}

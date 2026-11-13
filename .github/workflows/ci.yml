@@ -1,0 +1,36 @@
+name: Frontend CI
+
+on:
+  push:
+    branches: [main]
+  pull_request:
+    branches: [main]
+
+jobs:
+  pruefung:
+    runs-on: ubuntu-latest
+
+    steps:
+      - name: Repository auschecken
+        uses: actions/checkout@v4
+
+      - name: Node.js einrichten
+        uses: actions/setup-node@v4
+        with:
+          node-version: 24
+          cache: npm
+
+      - name: Abhaengigkeiten installieren
+        run: npm ci
+
+      - name: Code-Qualitaet mit ESLint pruefen
+        run: npm run lint
+
+      - name: TypeScript-Typen pruefen
+        run: npm run typecheck
+
+      - name: Tests ausfuehren
+        run: npm test
+
+      - name: Produktions-Build erstellen
+        run: npm run build

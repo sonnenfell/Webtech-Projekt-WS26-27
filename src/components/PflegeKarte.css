@@ -1,0 +1,110 @@
+.pflege-karte {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 12px;
+  padding: 16px;
+  border: 1.5px solid var(--rahmen);
+  border-radius: var(--radius-karte);
+  background: var(--bg-karte);
+  box-shadow: var(--schatten-karte);
+  transition: border-color 140ms ease, box-shadow 140ms ease;
+}
+
+.pflege-karte:hover {
+  border-color: var(--rahmen-input);
+  box-shadow: 0 4px 12px rgb(28 43 26 / 9%);
+}
+
+.pflege-karte--ueberfaellig {
+  border-color: #e4a1a1;
+}
+
+.pflege-karte-link {
+  flex: 1;
+  min-width: 0;
+  color: inherit;
+  text-decoration: none;
+  border-radius: 8px;
+}
+
+.pflege-karte-kopf {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 8px;
+  margin-bottom: 8px;
+}
+
+.pflege-karte-titel {
+  margin: 0;
+  font-size: 19px;
+  font-weight: 800;
+  line-height: 1.25;
+  color: var(--text-haupt);
+  overflow-wrap: anywhere;
+}
+
+.kategorie-badge {
+  display: inline-flex;
+  align-items: center;
+  gap: 5px;
+  padding: 3px 9px;
+  border-radius: 999px;
+  background: var(--gruen-flaeche);
+  color: var(--gruen-text);
+  font-size: 13px;
+  font-weight: 700;
+}
+
+.pflege-karte-zeile {
+  margin: 3px 0;
+  color: var(--text-sekundaer);
+  font-size: 15px;
+  line-height: 1.4;
+  overflow-wrap: anywhere;
+}
+
+.pflege-karte-status {
+  display: flex;
+  align-items: flex-start;
+  gap: 6px;
+  margin: 10px 0 2px;
+  font-size: 14px;
+  font-weight: 700;
+  line-height: 1.35;
+}
+
+.pflege-karte-status svg {
+  flex-shrink: 0;
+  margin-top: 2px;
+}
+
+.pflege-karte-status--gruen {
+  color: var(--gruen-text);
+}
+
+.pflege-karte-status--gelb {
+  color: var(--gelb-text);
+}
+
+.pflege-karte-status--rot {
+  color: var(--rot-text);
+}
+
+.pflege-karte-naechster {
+  margin: 3px 0 0;
+  font-size: 14px;
+  line-height: 1.35;
+  color: var(--text-sekundaer);
+}
+
+.pflege-karte-naechster--gelb {
+  color: var(--gelb-text);
+  font-weight: 700;
+}
+
+.pflege-karte-naechster--rot {
+  color: var(--rot-text);
+  font-weight: 700;
+}

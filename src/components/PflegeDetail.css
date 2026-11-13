@@ -1,0 +1,158 @@
+.detail-seite {
+  max-width: 700px;
+  margin: 0 auto;
+}
+
+.detail-karte {
+  padding: 20px;
+  border: 1.5px solid var(--rahmen);
+  border-radius: 16px;
+  background: var(--bg-karte);
+  box-shadow: var(--schatten-karte);
+}
+
+.detail-foto-rahmen {
+  margin-bottom: 18px;
+  overflow: hidden;
+  border-radius: 12px;
+}
+
+.detail-foto {
+  display: block;
+  width: 100%;
+  aspect-ratio: 16 / 9;
+  object-fit: cover;
+}
+
+.detail-foto-leer {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  justify-content: center;
+  gap: 8px;
+  min-height: 170px;
+  padding: 22px 16px;
+  border: 1.5px dashed var(--rahmen-input);
+  border-radius: 12px;
+  background: var(--bg-sekundaer);
+  color: var(--text-sekundaer);
+  text-align: center;
+}
+
+.detail-foto-leer strong {
+  color: var(--text-haupt);
+}
+
+.detail-foto-leer p {
+  margin: 0;
+  font-size: 14px;
+  max-width: 340px;
+}
+
+.detail-kopf {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: space-between;
+  gap: 10px;
+  margin-bottom: 18px;
+}
+
+.detail-titel {
+  margin: 0;
+  font-size: clamp(24px, 3vw, 32px);
+  line-height: 1.2;
+  color: var(--text-haupt);
+  overflow-wrap: anywhere;
+}
+
+.detail-liste {
+  display: grid;
+  gap: 16px;
+  margin: 0;
+}
+
+.detail-eintrag dt {
+  font-size: 12px;
+  font-weight: 800;
+  letter-spacing: 0.05em;
+  text-transform: uppercase;
+  color: var(--text-sekundaer);
+  margin-bottom: 3px;
+}
+
+.detail-eintrag dd {
+  margin: 0;
+  font-size: 17px;
+  color: var(--text-haupt);
+  overflow-wrap: anywhere;
+}
+
+.detail-status--gruen {
+  color: var(--gruen-text);
+  font-weight: 700;
+}
+
+.detail-status--gelb {
+  color: var(--gelb-text);
+  font-weight: 700;
+}
+
+.detail-status--rot {
+  color: var(--rot-text);
+  font-weight: 700;
+}
+
+.detail-aktionen {
+  display: flex;
+  flex-direction: column;
+  gap: 12px;
+  margin-top: 20px;
+}
+
+.detail-knopf-erledigt {
+  width: 100%;
+  min-height: 50px;
+  padding: 12px 18px;
+  border: 1.5px solid var(--primaer);
+  border-radius: var(--radius-knopf);
+  background: var(--gruen-flaeche);
+  color: var(--gruen-text);
+  font-size: 16px;
+  font-weight: 700;
+}
+
+.detail-knopf-erledigt:hover {
+  background: #dcecd9;
+}
+
+.detail-knopf-loeschen {
+  width: 100%;
+  min-height: 50px;
+  padding: 12px 18px;
+  border: 1.5px solid var(--rot-rahmen);
+  border-radius: var(--radius-knopf);
+  background: var(--rot-flaeche);
+  color: var(--rot-text);
+  font-size: 16px;
+  font-weight: 700;
+}
+
+.detail-knopf-loeschen:hover {
+  background: #fee2e2;
+}
+
+@media (min-width: 640px) {
+  .detail-karte {
+    padding: 26px;
+  }
+
+  .detail-aktionen {
+    display: grid;
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+  }
+
+  .detail-knopf-erledigt {
+    grid-column: 1 / -1;
+  }
+}
