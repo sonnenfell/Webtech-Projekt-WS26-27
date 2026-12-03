@@ -328,10 +328,13 @@ export function erstelleListenRouter(store: PflegeStore): Router {
         zuletztErledigtVon: input.zuletztErledigtVon ?? bisher.zuletztErledigtVon,
       };
 
-      if (typeof input.foto === 'string') {
-        aktualisiert.foto = input.foto;
-      } else if (input.foto === undefined && bisher.foto) {
-        aktualisiert.foto = bisher.foto;
+if (input.foto === null) {
+  delete aktualisiert.foto;
+} else if (typeof input.foto === 'string') {
+  aktualisiert.foto = input.foto;
+} else if (input.foto === undefined && bisher.foto) {
+  aktualisiert.foto = bisher.foto;
+}
       }
 
       // Ein explizites abgedecktBis überschreibt den Wert; bei normalem Bearbeiten ohne
