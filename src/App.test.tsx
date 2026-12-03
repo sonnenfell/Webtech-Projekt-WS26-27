@@ -341,11 +341,16 @@ function erstelleMockFetch(optionen: MockServerOptionen = {}) {
       const ziel = listen.find((l) => l.id === listeId);
       const eintrag = ziel?.eintraege.find((e) => e.id === eintragId);
       if (!ziel || !eintrag) return jsonResponse(404, { error: 'Eintrag nicht gefunden.' });
-      const payload = body as Partial<PflegeEintrag> & { abgedecktBis?: string | null };
+      const payload = body as Partial<PflegeEintrag> & {
+        abgedecktBis?: string | null;
+        foto?: string | null;
+      };
       const aktualisiert: PflegeEintrag = {
         ...eintrag,
         ...payload,
-        abgedecktBis: payload.abgedecktBis ?? undefined,
+        foto: payload.foto === null ? undefined : (payload.foto ?? eintrag.foto),
+        abgedecktBis:
+          payload.abgedecktBis === null ? undefined : (payload.abgedecktBis ?? eintrag.abgedecktBis),
       };
       listen = listen.map((l) =>
         l.id === listeId

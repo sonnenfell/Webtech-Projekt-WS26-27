@@ -34,7 +34,7 @@ export interface EintragInput {
   standort: string;
   aufgabe: string;
   intervall: IntervallConfig;
-  foto?: string;
+  foto?: string | null;
   zuletztErledigtAm?: string;
   zuletztErledigtVon?: string;
   abgedecktBis?: string | null;
@@ -296,16 +296,19 @@ function validiereIntervall(raw: unknown): ValidierungsErgebnis<IntervallConfig>
  * Erlaubt ausschließlich lokale /images/-Pfade (ohne ".." gegen Path-Traversal) sowie
  * Base64-Data-URLs für JPEG, PNG oder WebP (kein SVG oder javascript:-Schema gegen XSS).
  */
-function validiereFoto(raw: unknown): ValidierungsErgebnis<string | undefined> {
-  if (raw === undefined || raw === null || raw === '') {
+function validiereFoto(raw: unknown): ValidierungsErgebnis<string | null | undefined> {
+  if (raw === undefined) {
     return { ok: true, wert: undefined };
+  }
+  if (raw === null || raw === '') {
+    return { ok: true, wert: null };
   }
   if (typeof raw !== 'string') {
     return { ok: false, fehler: 'Das Foto muss eine gültige Bild-URL oder Data-URL sein.' };
   }
   const wert = raw.trim();
   if (wert.length === 0) {
-    return { ok: true, wert: undefined };
+    return { ok: true, wert: null };
   }
   if (wert.length > MAX_FOTO_LAENGE) {
     return { ok: false, fehler: 'Das Foto überschreitet die maximale Größe von 1,5 MB.' };

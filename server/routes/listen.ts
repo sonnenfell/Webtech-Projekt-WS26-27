@@ -248,7 +248,7 @@ export function erstelleListenRouter(store: PflegeStore): Router {
         zuletztErledigtAm: input.zuletztErledigtAm ?? new Date().toISOString(),
         zuletztErledigtVon: input.zuletztErledigtVon ?? benutzer.name,
       };
-      if (input.foto !== undefined) {
+      if (typeof input.foto === 'string') {
         neuerEintrag.foto = input.foto;
       }
       if (typeof input.abgedecktBis === 'string') {
@@ -328,16 +328,22 @@ export function erstelleListenRouter(store: PflegeStore): Router {
         zuletztErledigtVon: input.zuletztErledigtVon ?? bisher.zuletztErledigtVon,
       };
 
-      if (input.foto !== undefined) {
+      if (typeof input.foto === 'string') {
         aktualisiert.foto = input.foto;
+      } else if (input.foto === undefined && bisher.foto) {
+        aktualisiert.foto = bisher.foto;
       }
 
-      // Ein explizites abgedecktBis überschreibt den Wert; bei normalem Bearbeiten ohne neuen
-      // Erledigt-Zeitstempel bleibt eine bestehende Vorab-Abdeckung erhalten (null oder neues
-      // zuletztErledigtAm hebt sie dagegen auf).
+      // Ein explizites abgedecktBis überschreibt den Wert; bei normalem Bearbeiten ohne
+      // geänderten Erledigt-Zeitstempel bleibt eine bestehende Vorab-Abdeckung erhalten.
       if (typeof input.abgedecktBis === 'string') {
         aktualisiert.abgedecktBis = input.abgedecktBis;
-      } else if (input.abgedecktBis === undefined && input.zuletztErledigtAm === undefined && bisher.abgedecktBis) {
+      } else if (
+        input.abgedecktBis === undefined &&
+        (input.zuletztErledigtAm === undefined ||
+          input.zuletztErledigtAm === bisher.zuletztErledigtAm) &&
+        bisher.abgedecktBis
+      ) {
         aktualisiert.abgedecktBis = bisher.abgedecktBis;
       }
 

@@ -37,7 +37,8 @@ export interface NeuerEintragDaten {
   foto?: string;
 }
 
-export interface EintragUpdateDaten extends NeuerEintragDaten {
+export interface EintragUpdateDaten extends Omit<NeuerEintragDaten, 'foto'> {
+  foto?: string | null;
   zuletztErledigtAm?: string;
   zuletztErledigtVon?: string;
   abgedecktBis?: string | null;

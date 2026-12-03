@@ -341,7 +341,29 @@ describe('PflegeRunde Web-API (In-Memory)', () => {
       expect(erledigtEintrag.zuletztErledigtVon).toBe('Lisa');
       expect(erledigtEintrag.abgedecktBis).toBeTruthy();
 
-      // Rueckgaengig / Statuskorrektur mit abgedecktBis: null
+      // Bearbeiten ohne Änderung von zuletztErledigtAm erhält abgedecktBis und foto
+      const ohneAenderungRes = await fetch(
+        `${baseUrl}/api/listen/liste-wg-haushalt/eintraege/eintrag-tomaten`,
+        {
+          method: 'PUT',
+          headers: { 'Content-Type': 'application/json', Cookie: lisaCookie },
+          body: JSON.stringify({
+            name: erledigtEintrag.name,
+            kategorie: erledigtEintrag.kategorie,
+            standort: 'Balkon Süd-West',
+            aufgabe: erledigtEintrag.aufgabe,
+            intervall: erledigtEintrag.intervall,
+            zuletztErledigtAm: erledigtEintrag.zuletztErledigtAm,
+            zuletztErledigtVon: erledigtEintrag.zuletztErledigtVon,
+          }),
+        },
+      );
+      expect(ohneAenderungRes.status).toBe(200);
+      const erhalten = (await ohneAenderungRes.json()) as PflegeEintrag;
+      expect(erhalten.abgedecktBis).toBe(erledigtEintrag.abgedecktBis);
+      expect(erhalten.foto).toBe(erledigtEintrag.foto);
+
+      // Rueckgaengig / Statuskorrektur mit abgedecktBis: null und Foto entfernen mit foto: null
       const korrekturRes = await fetch(
         `${baseUrl}/api/listen/liste-wg-haushalt/eintraege/eintrag-tomaten`,
         {
@@ -353,7 +375,7 @@ describe('PflegeRunde Web-API (In-Memory)', () => {
             standort: 'Balkon Westseite',
             aufgabe: erledigtEintrag.aufgabe,
             intervall: erledigtEintrag.intervall,
-            foto: '/images/balkon-tomaten.webp',
+            foto: null,
             zuletztErledigtAm: '2026-01-01T08:00:00.000Z',
             zuletztErledigtVon: 'Max',
             abgedecktBis: null,
@@ -363,6 +385,7 @@ describe('PflegeRunde Web-API (In-Memory)', () => {
       expect(korrekturRes.status).toBe(200);
       const korrigiert = (await korrekturRes.json()) as PflegeEintrag;
       expect(korrigiert.standort).toBe('Balkon Westseite');
+      expect(korrigiert.foto).toBeUndefined();
       expect(korrigiert.abgedecktBis).toBeUndefined();
       expect(korrigiert.zuletztErledigtVon).toBe('Max');
 

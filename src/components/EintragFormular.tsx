@@ -116,10 +116,16 @@ export function EintragFormular({
       }
       payload.zuletztErledigtAm = korrigiertesDatum.toISOString();
       payload.zuletztErledigtVon = zuletztVon.trim() || aktuellerBenutzer.name;
-      // abgedecktBis nur zurücksetzen, wenn der Erledigungszeitpunkt tatsächlich geändert wurde,
-      // damit ein vorzeitig abgedeckter Termin beim Bearbeiten anderer Felder erhalten bleibt
+      // Foto explizit per null entfernen, wenn es zuvor gesetzt war und im Formular gelöscht wurde
+      if (foto === undefined && eintrag?.foto) {
+        payload.foto = null;
+      }
+      // abgedecktBis nur zurücksetzen, wenn der Erledigungszeitpunkt tatsächlich geändert wurde;
+      // bei unverändertem Zeitstempel eine bestehende Vorab-Abdeckung explizit beibehalten
       if (zuletztLokal !== initialesZuletztLokal) {
         payload.abgedecktBis = null;
+      } else if (eintrag?.abgedecktBis) {
+        payload.abgedecktBis = eintrag.abgedecktBis;
       }
     }
 

@@ -55,8 +55,9 @@ function fehlerTextAusUnknown(err: unknown, fallback: string): string {
   return fallback;
 }
 
-export interface EintragSpeicherEingabe extends NeuerEintragDaten {
+export interface EintragSpeicherEingabe extends Omit<NeuerEintragDaten, 'foto'> {
   id?: string;
+  foto?: string | null;
   zuletztErledigtAm?: string;
   zuletztErledigtVon?: string;
   abgedecktBis?: string | null;
@@ -284,7 +285,7 @@ export function usePflegeDaten() {
           standort: eintrag.standort,
           aufgabe: eintrag.aufgabe,
           intervall: eintrag.intervall,
-          foto: eintrag.foto,
+          foto: eintrag.foto ?? null,
           zuletztErledigtAm: eintrag.zuletztErledigtAm,
           zuletztErledigtVon: eintrag.zuletztErledigtVon,
           abgedecktBis: eintrag.abgedecktBis ?? null,
@@ -337,7 +338,7 @@ export function usePflegeDaten() {
           standort: daten.standort,
           aufgabe: daten.aufgabe,
           intervall: daten.intervall,
-          ...(daten.foto ? { foto: daten.foto } : {}),
+          ...(typeof daten.foto === 'string' ? { foto: daten.foto } : {}),
         };
         const erstellt = await erstelleEintrag(listeId, neuDaten);
         aktualisiereListeImState(listeId, (l) => ({
