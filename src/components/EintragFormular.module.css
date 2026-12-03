@@ -1,0 +1,116 @@
+.kategorieAuswahl {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: 10px;
+}
+
+.kategorieKnopf {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  gap: 8px;
+  min-height: 48px;
+  padding: 10px 12px;
+  border: 1.5px solid var(--rahmen-input);
+  border-radius: 10px;
+  background: var(--bg-karte);
+  color: var(--text-haupt);
+  font-weight: 700;
+}
+
+.kategorieKnopf:disabled {
+  opacity: 0.6;
+  cursor: not-allowed;
+}
+
+.kategorieKnopfAktiv {
+  border-color: var(--primaer);
+  background: var(--gruen-flaeche);
+  color: var(--gruen-text);
+}
+
+.fotoUploadBox {
+  padding: 14px;
+  border: 1.5px dashed var(--rahmen-input);
+  border-radius: 12px;
+  background: #f8fbf7;
+}
+
+.fotoUploadSteuerung {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 10px;
+}
+
+.fotoAuswahlKnopf {
+  display: inline-flex;
+  align-items: center;
+  gap: 8px;
+  min-height: 44px;
+  padding: 8px 14px;
+  border: 1.5px solid var(--rahmen-input);
+  border-radius: 10px;
+  background: var(--bg-sekundaer);
+  color: var(--text-haupt);
+  font-size: 14px;
+  font-weight: 700;
+  cursor: pointer;
+}
+
+.fotoAuswahlKnopf:hover {
+  background: var(--bg-sekundaer-hover);
+}
+
+.fotoAuswahlKnopf:focus-within {
+  outline: 3px solid var(--fokus-ring);
+  outline-offset: 2px;
+}
+
+.fotoDateiname {
+  font-size: 14px;
+  color: var(--text-sekundaer);
+  overflow-wrap: anywhere;
+}
+
+.fotoVorschauWrap {
+  margin-top: 12px;
+}
+
+.fotoVorschauBild {
+  display: block;
+  width: 100%;
+  aspect-ratio: 16 / 9;
+  object-fit: cover;
+  border-radius: 10px;
+  border: 1px solid var(--rahmen);
+}
+
+.fotoEntfernenKnopf {
+  margin-top: 10px;
+  min-height: 44px;
+  padding: 8px 14px;
+  border: 1.5px solid var(--rot-rahmen);
+  border-radius: 10px;
+  background: var(--bg-karte);
+  color: var(--rot-text);
+  font-size: 14px;
+  font-weight: 700;
+}
+
+.fotoEntfernenKnopf:disabled {
+  opacity: 0.6;
+  cursor: not-allowed;
+}
+
+.statusKorrekturGrid {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr);
+  gap: 10px;
+}
+
+@media (min-width: 640px) {
+  .statusKorrekturGrid {
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+  }
+}

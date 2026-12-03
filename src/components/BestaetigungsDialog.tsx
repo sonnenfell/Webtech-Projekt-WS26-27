@@ -1,11 +1,12 @@
 import { useEffect, useRef } from 'react';
-import './BestaetigungsDialog.css';
+import styles from './BestaetigungsDialog.module.css';
 
 interface BestaetigungsDialogProps {
   titel: string;
   beschreibung: string;
   bestaetigenText: string;
   abbrechenText?: string;
+  disabled?: boolean;
   onBestaetigen: () => void;
   onAbbrechen: () => void;
 }
@@ -19,6 +20,7 @@ export function BestaetigungsDialog({
   beschreibung,
   bestaetigenText,
   abbrechenText = 'Abbrechen',
+  disabled = false,
   onBestaetigen,
   onAbbrechen,
 }: BestaetigungsDialogProps) {
@@ -41,7 +43,7 @@ export function BestaetigungsDialog({
   function beiTastendruck(event: React.KeyboardEvent<HTMLDivElement>) {
     if (event.key === 'Escape') {
       event.preventDefault();
-      onAbbrechen();
+      if (!disabled) onAbbrechen();
     } else if (event.key === 'Tab') {
       event.preventDefault();
       if (document.activeElement === abbrechenRef.current) {
@@ -54,30 +56,31 @@ export function BestaetigungsDialog({
 
   return (
     <div
-      className="dialog-hintergrund"
+      className={styles.hintergrund}
       onClick={(event) => {
-        if (event.target === event.currentTarget) onAbbrechen();
+        if (event.target === event.currentTarget && !disabled) onAbbrechen();
       }}
     >
       <div
-        className="dialog-karte"
+        className={styles.karte}
         role="alertdialog"
         aria-modal="true"
         aria-labelledby="dialog-titel"
         aria-describedby="dialog-text"
         onKeyDown={beiTastendruck}
       >
-        <h2 id="dialog-titel" className="dialog-titel">
+        <h2 id="dialog-titel" className={styles.titel}>
           {titel}
         </h2>
-        <p id="dialog-text" className="dialog-text">
+        <p id="dialog-text" className={styles.text}>
           {beschreibung}
         </p>
-        <div className="dialog-aktionen">
+        <div className={styles.aktionen}>
           <button
             ref={bestaetigenRef}
             type="button"
-            className="dialog-knopf dialog-knopf--gefahr"
+            className={`${styles.knopf} ${styles.gefahr}`}
+            disabled={disabled}
             onClick={onBestaetigen}
           >
             {bestaetigenText}
@@ -85,7 +88,8 @@ export function BestaetigungsDialog({
           <button
             ref={abbrechenRef}
             type="button"
-            className="dialog-knopf dialog-knopf--abbrechen"
+            className={`${styles.knopf} ${styles.abbrechen}`}
+            disabled={disabled}
             onClick={onAbbrechen}
           >
             {abbrechenText}

@@ -1,8 +1,8 @@
-.intervall-feld {
+.feld {
   margin-top: 4px;
 }
 
-.intervall-ausloeser {
+.ausloeser {
   display: flex;
   align-items: center;
   justify-content: space-between;
@@ -18,26 +18,31 @@
   text-align: left;
 }
 
-.intervall-ausloeser:hover {
+.ausloeser:hover:not(:disabled) {
   background: #f8fbf7;
   border-color: var(--bg-header);
 }
 
-.intervall-ausloeser-text {
+.ausloeser:disabled {
+  opacity: 0.6;
+  cursor: not-allowed;
+}
+
+.ausloeserText {
   overflow-wrap: anywhere;
 }
 
-.intervall-chevron {
+.chevron {
   display: inline-flex;
   flex-shrink: 0;
   transition: transform 160ms ease;
 }
 
-.intervall-chevron--offen {
+.chevronOffen {
   transform: rotate(180deg);
 }
 
-.intervall-untermenue {
+.untermenue {
   margin-top: 10px;
   padding: 16px;
   border: 1.5px solid var(--rahmen);
@@ -45,27 +50,27 @@
   background: #f8fbf7;
 }
 
-.intervall-untertitel {
+.untertitel {
   margin: 0 0 10px;
   font-size: 14px;
   font-weight: 700;
   color: var(--text-sekundaer);
 }
 
-.uhrzeiten-liste {
+.uhrzeitenListe {
   display: flex;
   flex-direction: column;
   gap: 10px;
   margin-bottom: 12px;
 }
 
-.uhrzeit-zeile {
+.uhrzeitZeile {
   display: flex;
   align-items: center;
   gap: 8px;
 }
 
-.uhrzeit-eingabe {
+.uhrzeitEingabe {
   flex: 1;
   min-width: 0;
   min-height: 46px;
@@ -75,7 +80,7 @@
   background: var(--bg-karte);
 }
 
-.uhrzeit-entfernen {
+.uhrzeitEntfernen {
   min-width: 44px;
   min-height: 46px;
   padding: 0 12px;
@@ -86,11 +91,16 @@
   font-weight: 700;
 }
 
-.uhrzeit-entfernen:hover {
+.uhrzeitEntfernen:hover:not(:disabled) {
   background: var(--rot-flaeche);
 }
 
-.uhrzeit-hinzufuegen {
+.uhrzeitEntfernen:disabled {
+  opacity: 0.6;
+  cursor: not-allowed;
+}
+
+.uhrzeitHinzufuegen {
   display: inline-flex;
   align-items: center;
   justify-content: center;
@@ -106,22 +116,22 @@
   font-weight: 700;
 }
 
-.uhrzeit-hinzufuegen:hover:not(:disabled) {
+.uhrzeitHinzufuegen:hover:not(:disabled) {
   background: var(--gruen-flaeche);
 }
 
-.uhrzeit-hinzufuegen:disabled {
+.uhrzeitHinzufuegen:disabled {
   opacity: 0.6;
   cursor: not-allowed;
 }
 
-.intervall-typ-bereich {
+.typBereich {
   margin-top: 16px;
   padding-top: 14px;
   border-top: 1px solid var(--rahmen);
 }
 
-.intervall-typ-bereich label {
+.typBereich label {
   display: block;
   margin-bottom: 6px;
   font-size: 14px;
@@ -129,7 +139,7 @@
   color: var(--text-sekundaer);
 }
 
-.intervall-select {
+.select {
   width: 100%;
   min-height: 48px;
   padding: 10px 12px;
@@ -138,26 +148,26 @@
   background: var(--bg-karte);
 }
 
-.wochentage-fieldset {
+.wochentageFieldset {
   margin: 14px 0 0;
   padding: 0;
   border: 0;
 }
 
-.wochentage-fieldset legend {
+.wochentageFieldset legend {
   margin-bottom: 8px;
   font-size: 14px;
   font-weight: 700;
   color: var(--text-sekundaer);
 }
 
-.wochentage-leiste {
+.wochentageLeiste {
   display: grid;
   grid-template-columns: repeat(7, minmax(0, 1fr));
   gap: 6px;
 }
 
-.wochentag-knopf {
+.wochentagKnopf {
   min-height: 44px;
   padding: 6px 2px;
   border: 1.5px solid var(--rahmen-input);
@@ -169,21 +179,21 @@
   text-align: center;
 }
 
-.wochentag-knopf:hover {
+.wochentagKnopf:hover:not(:disabled) {
   background: var(--bg-sekundaer);
 }
 
-.wochentag-knopf--aktiv {
+.wochentagKnopfAktiv {
   border-color: var(--primaer);
   background: var(--primaer);
   color: #ffffff;
 }
 
-.wochentag-knopf--aktiv:hover {
+.wochentagKnopfAktiv:hover:not(:disabled) {
   background: var(--primaer-hover);
 }
 
-.intervall-hinweis {
+.hinweis {
   margin: 8px 0 0;
   font-size: 13px;
   color: var(--text-sekundaer);

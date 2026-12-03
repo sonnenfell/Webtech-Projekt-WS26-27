@@ -2,23 +2,39 @@ import { useState } from 'react';
 import { ZurueckButton } from './ZurueckButton';
 
 interface NeueListeProps {
-  onErstellen: (name: string, beschreibung: string) => void;
+  speichert?: boolean;
+  onErstellen: (name: string, beschreibung: string) => Promise<void>;
   onZurueck: () => void;
 }
 
 /** Formular zum Anlegen einer neuen gemeinsamen Pflege-Liste ueber das Nutzermenue. */
-export function NeueListe({ onErstellen, onZurueck }: NeueListeProps) {
+export function NeueListe({ speichert = false, onErstellen, onZurueck }: NeueListeProps) {
   const [name, setName] = useState('');
   const [beschreibung, setBeschreibung] = useState('');
   const [fehler, setFehler] = useState('');
+  const [sendet, setSendet] = useState(false);
 
-  function absenden(event: React.FormEvent<HTMLFormElement>) {
+  const beschaeftigt = speichert || sendet;
+
+  async function absenden(event: React.FormEvent<HTMLFormElement>) {
     event.preventDefault();
     if (!name.trim()) {
       setFehler('Bitte gib einen Namen für die neue Liste ein.');
       return;
     }
-    onErstellen(name.trim(), beschreibung.trim());
+    setFehler('');
+    setSendet(true);
+    try {
+      await onErstellen(name.trim(), beschreibung.trim());
+    } catch (err) {
+      setFehler(
+        err instanceof Error && err.message
+          ? err.message
+          : 'Die Liste konnte nicht erstellt werden.',
+      );
+    } finally {
+      setSendet(false);
+    }
   }
 
   return (
@@ -37,6 +53,7 @@ export function NeueListe({ onErstellen, onZurueck }: NeueListeProps) {
             required
             placeholder="z. B. Ferienhaus oder Gewächshaus"
             value={name}
+            disabled={beschaeftigt}
             onChange={(event) => {
               setName(event.target.value);
               setFehler('');
@@ -52,8 +69,9 @@ export function NeueListe({ onErstellen, onZurueck }: NeueListeProps) {
             id="neue-liste-beschreibung"
             type="text"
             className="feld-eingabe"
-            placeholder="z. B. Pflanzen auf der Terrasse und Schildkröte"
+            placeholder="z. B. Terrasse und Balkon"
             value={beschreibung}
+            disabled={beschaeftigt}
             onChange={(event) => setBeschreibung(event.target.value)}
           />
         </div>
@@ -65,10 +83,15 @@ export function NeueListe({ onErstellen, onZurueck }: NeueListeProps) {
         )}
 
         <div className="formular-aktionen">
-          <button type="submit" className="knopf-primaer">
-            Liste erstellen
+          <button type="submit" className="knopf-primaer" disabled={beschaeftigt}>
+            {beschaeftigt ? 'Wird erstellt…' : 'Liste erstellen'}
           </button>
-          <button type="button" className="knopf-sekundaer" onClick={onZurueck}>
+          <button
+            type="button"
+            className="knopf-sekundaer"
+            onClick={onZurueck}
+            disabled={beschaeftigt}
+          >
             Abbrechen
           </button>
         </div>

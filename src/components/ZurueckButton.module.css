@@ -1,10 +1,10 @@
-.zurueck-bereich {
+.bereich {
   margin-top: 28px;
   padding-top: 20px;
   border-top: 1px solid var(--rahmen);
 }
 
-.zurueck-knopf {
+.knopf {
   display: inline-flex;
   align-items: center;
   justify-content: center;
@@ -21,11 +21,11 @@
   transition: background-color 140ms ease, border-color 140ms ease;
 }
 
-.zurueck-knopf:hover {
+.knopf:hover {
   background: var(--bg-sekundaer);
   border-color: var(--bg-header);
 }
 
-.zurueck-knopf:active {
+.knopf:active {
   transform: translateY(1px);
 }

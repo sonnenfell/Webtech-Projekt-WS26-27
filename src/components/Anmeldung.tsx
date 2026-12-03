@@ -1,31 +1,34 @@
 import { useState } from 'react';
-import type { Benutzer } from '../types/pflege';
 import { ZurueckButton } from './ZurueckButton';
-import './Anmeldung.css';
+import styles from './Anmeldung.module.css';
 
 interface AnmeldungProps {
-  benutzerListe: Benutzer[];
-  onAnmelden: (benutzer: Benutzer) => void;
-  onRegistrieren: (name: string, email: string, passwort: string) => { erfolg: boolean; fehler?: string };
-  onZurueck: () => void;
+  onAnmelden: (kennung: string, passwort: string) => Promise<void>;
+  onRegistrieren: (name: string, email: string, passwort: string) => Promise<void>;
+  onZurueck?: () => void;
 }
 
+const DEMO_KONTEN = [
+  { name: 'Max', email: 'max@wg-koblenz.de' },
+  { name: 'Lisa', email: 'lisa@wg-koblenz.de' },
+  { name: 'Tom', email: 'tom@buero-koblenz.de' },
+  { name: 'Petra', email: 'petra@nachbarschaft.de' },
+] as const;
+
+const DEMO_PASSWORT = 'Pflege123!';
+
 /**
- * Anmelde- und Registrierungsseite gemaess Abgabe 1 inklusive Fehlerzustand
- * sowie Schnellauswahl der Demo-Konten zum Testen mehrerer Benutzer und Listen.
+ * Anmelde- und Registrierungsseite mit echter Backend-Authentifizierung
+ * sowie Schnellauswahl der Demo-Testzugaenge.
  */
-export function Anmeldung({
-  benutzerListe,
-  onAnmelden,
-  onRegistrieren,
-  onZurueck,
-}: AnmeldungProps) {
+export function Anmeldung({ onAnmelden, onRegistrieren, onZurueck }: AnmeldungProps) {
   const [modus, setModus] = useState<'anmelden' | 'registrieren'>('anmelden');
   const [nameOderEmail, setNameOderEmail] = useState('');
   const [regName, setRegName] = useState('');
   const [regEmail, setRegEmail] = useState('');
   const [passwort, setPasswort] = useState('');
   const [fehler, setFehler] = useState('');
+  const [laedt, setLaedt] = useState(false);
 
   function modusWechseln(neu: 'anmelden' | 'registrieren') {
     setModus(neu);
@@ -33,56 +36,75 @@ export function Anmeldung({
     setPasswort('');
   }
 
-  function beiAnmeldung(event: React.FormEvent<HTMLFormElement>) {
-    event.preventDefault();
-    const eingabe = nameOderEmail.trim().toLowerCase();
-    const treffer = benutzerListe.find(
-      (b) =>
-        (b.email.toLowerCase() === eingabe || b.name.toLowerCase() === eingabe) &&
-        b.passwort === passwort,
-    );
-
-    if (!treffer) {
-      setFehler('Nutzername/E-Mail-Adresse oder Passwort ist falsch.');
-      return;
-    }
-
+  async function fuehreAnmeldungAus(kennung: string, pw: string) {
     setFehler('');
-    onAnmelden(treffer);
+    setLaedt(true);
+    try {
+      await onAnmelden(kennung, pw);
+    } catch (err) {
+      setFehler(
+        err instanceof Error && err.message
+          ? err.message
+          : 'Nutzername/E-Mail-Adresse oder Passwort ist falsch.',
+      );
+    } finally {
+      setLaedt(false);
+    }
   }
 
-  function beiRegistrierung(event: React.FormEvent<HTMLFormElement>) {
+  async function beiAnmeldung(event: React.FormEvent<HTMLFormElement>) {
+    event.preventDefault();
+    const eingabe = nameOderEmail.trim();
+    if (!eingabe || !passwort) {
+      setFehler('Bitte gib Nutzername/E-Mail-Adresse und Passwort ein.');
+      return;
+    }
+    await fuehreAnmeldungAus(eingabe, passwort);
+  }
+
+  async function beiRegistrierung(event: React.FormEvent<HTMLFormElement>) {
     event.preventDefault();
     if (!regName.trim() || !regEmail.trim() || passwort.length < 6) {
       setFehler('Bitte gib Name, E-Mail-Adresse und ein Passwort mit mindestens 6 Zeichen ein.');
       return;
     }
-    const ergebnis = onRegistrieren(regName.trim(), regEmail.trim(), passwort);
-    if (!ergebnis.erfolg) {
-      setFehler(ergebnis.fehler ?? 'Konto konnte nicht erstellt werden.');
+
+    setFehler('');
+    setLaedt(true);
+    try {
+      await onRegistrieren(regName.trim(), regEmail.trim(), passwort);
+    } catch (err) {
+      setFehler(
+        err instanceof Error && err.message
+          ? err.message
+          : 'Konto konnte nicht erstellt werden.',
+      );
+    } finally {
+      setLaedt(false);
     }
   }
 
   return (
-    <section className="anmeldung-seite">
+    <section className={styles.seite}>
       <h1 className="seiten-titel">
         {modus === 'anmelden' ? 'Willkommen zurück' : 'Konto erstellen'}
       </h1>
-      <p className="anmeldung-intro">
+      <p className={styles.intro}>
         {modus === 'anmelden'
-          ? 'Melde dich für deinen Haushalt oder dein Team an.'
-          : 'Erstelle dein Konto, um eigene Listen anzulegen oder per Code beizutreten.'}
+          ? 'Melde dich an, um deine gemeinsamen Pflege-Listen zu öffnen und Aufgaben abzuhaken.'
+          : 'Erstelle dein Konto, um eigene Listen anzulegen oder per Zugangscode beizutreten.'}
       </p>
 
-      <div className="modus-tabs" role="tablist" aria-label="Anmeldeart wählen">
+      <div className={styles.modusTabs} role="tablist" aria-label="Anmeldeart wählen">
         <button
           id="tab-anmelden"
           type="button"
           role="tab"
           aria-selected={modus === 'anmelden'}
           aria-controls="panel-anmelden"
-          className={`modus-tab${modus === 'anmelden' ? ' modus-tab--aktiv' : ''}`}
+          className={`${styles.modusTab}${modus === 'anmelden' ? ` ${styles.modusTabAktiv}` : ''}`}
           onClick={() => modusWechseln('anmelden')}
+          disabled={laedt}
         >
           Anmelden
         </button>
@@ -92,8 +114,9 @@ export function Anmeldung({
           role="tab"
           aria-selected={modus === 'registrieren'}
           aria-controls="panel-registrieren"
-          className={`modus-tab${modus === 'registrieren' ? ' modus-tab--aktiv' : ''}`}
+          className={`${styles.modusTab}${modus === 'registrieren' ? ` ${styles.modusTabAktiv}` : ''}`}
           onClick={() => modusWechseln('registrieren')}
+          disabled={laedt}
         >
           Konto erstellen
         </button>
@@ -120,6 +143,7 @@ export function Anmeldung({
               placeholder="max@wg-koblenz.de"
               value={nameOderEmail}
               onChange={(event) => setNameOderEmail(event.target.value)}
+              disabled={laedt}
               aria-invalid={Boolean(fehler)}
               aria-describedby={fehler ? 'anmeldung-fehler' : undefined}
             />
@@ -137,25 +161,33 @@ export function Anmeldung({
               placeholder="Passwort eingeben"
               value={passwort}
               onChange={(event) => setPasswort(event.target.value)}
+              disabled={laedt}
               aria-invalid={Boolean(fehler)}
               aria-describedby={fehler ? 'anmeldung-fehler' : undefined}
             />
           </div>
 
           {fehler && (
-            <div id="anmeldung-fehler" className="anmeldung-fehlerbox" role="alert">
+            <div id="anmeldung-fehler" className={styles.fehlerbox} role="alert">
               <strong>Fehler bei der Anmeldung:</strong>
               <span>{fehler}</span>
             </div>
           )}
 
           <div className="formular-aktionen">
-            <button type="submit" className="knopf-primaer">
-              Anmelden
+            <button type="submit" className="knopf-primaer" disabled={laedt}>
+              {laedt ? 'Wird angemeldet…' : 'Anmelden'}
             </button>
-            <button type="button" className="knopf-sekundaer" onClick={onZurueck}>
-              Abbrechen
-            </button>
+            {onZurueck && (
+              <button
+                type="button"
+                className="knopf-sekundaer"
+                onClick={onZurueck}
+                disabled={laedt}
+              >
+                Abbrechen
+              </button>
+            )}
           </div>
         </form>
       ) : (
@@ -179,6 +211,7 @@ export function Anmeldung({
               placeholder="z. B. Jonas"
               value={regName}
               onChange={(event) => setRegName(event.target.value)}
+              disabled={laedt}
             />
           </div>
 
@@ -194,6 +227,7 @@ export function Anmeldung({
               placeholder="jonas@beispiel.de"
               value={regEmail}
               onChange={(event) => setRegEmail(event.target.value)}
+              disabled={laedt}
             />
           </div>
 
@@ -209,51 +243,62 @@ export function Anmeldung({
               placeholder="Passwort wählen"
               value={passwort}
               onChange={(event) => setPasswort(event.target.value)}
+              disabled={laedt}
             />
           </div>
 
           {fehler && (
-            <div className="anmeldung-fehlerbox" role="alert">
+            <div className={styles.fehlerbox} role="alert">
               <strong>Registrierung fehlgeschlagen:</strong>
               <span>{fehler}</span>
             </div>
           )}
 
           <div className="formular-aktionen">
-            <button type="submit" className="knopf-primaer">
-              Konto erstellen
+            <button type="submit" className="knopf-primaer" disabled={laedt}>
+              {laedt ? 'Wird erstellt…' : 'Konto erstellen'}
             </button>
-            <button type="button" className="knopf-sekundaer" onClick={onZurueck}>
-              Abbrechen
-            </button>
+            {onZurueck && (
+              <button
+                type="button"
+                className="knopf-sekundaer"
+                onClick={onZurueck}
+                disabled={laedt}
+              >
+                Abbrechen
+              </button>
+            )}
           </div>
         </form>
       )}
 
-      <aside className="demo-zugaenge" aria-label="Testzugänge">
+      <aside className={styles.demoZugaenge} aria-label="Testzugänge">
         <h2>Testzugänge (Passwort: Pflege123!)</h2>
-        <p className="demo-zugaenge-hinweis">
+        <p className={styles.demoHinweis}>
           Max hat zwei Listen (mit Dropdown und Wischwechsel), Lisa hat eine Liste (ohne Dropdown).
         </p>
-        <div className="demo-konto-liste">
-          {benutzerListe.slice(0, 4).map((konto) => (
+        <div className={styles.demoKontoListe}>
+          {DEMO_KONTEN.map((konto) => (
             <button
-              key={konto.id}
+              key={konto.email}
               type="button"
-              className="demo-konto-knopf"
-              onClick={() => onAnmelden(konto)}
+              className={styles.demoKontoKnopf}
+              disabled={laedt}
+              onClick={() => {
+                void fuehreAnmeldungAus(konto.email, DEMO_PASSWORT);
+              }}
             >
-              <span className="demo-konto-info">
+              <span className={styles.demoKontoInfo}>
                 <strong>{konto.name}</strong>
                 <span>{konto.email}</span>
               </span>
-              <span className="demo-konto-aktion">Direkt anmelden</span>
+              <span className={styles.demoKontoAktion}>Direkt anmelden</span>
             </button>
           ))}
         </div>
       </aside>
 
-      <ZurueckButton onClick={onZurueck} />
+      {onZurueck && <ZurueckButton onClick={onZurueck} />}
     </section>
   );
 }

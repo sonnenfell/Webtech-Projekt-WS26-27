@@ -1,18 +1,20 @@
 import { useState } from 'react';
+import type { EintragSpeicherEingabe } from '../hooks/usePflegeDaten';
 import type { Benutzer, IntervallConfig, Kategorie, PflegeEintrag } from '../types/pflege';
 import { verarbeiteFotoDatei } from '../utils/bild';
 import { ALLE_WOCHENTAGE, normalisiereUhrzeiten, zuDeutschemWochentag } from '../utils/intervall';
 import { BlattIcon, KameraIcon, PfoteIcon } from './Icons';
 import { IntervallAuswahl } from './IntervallAuswahl';
 import { ZurueckButton } from './ZurueckButton';
-import './EintragFormular.css';
+import styles from './EintragFormular.module.css';
 
 interface EintragFormularProps {
   neu: boolean;
   eintrag?: PflegeEintrag;
   aktuellerBenutzer: Benutzer;
   mitgliederNamen: string[];
-  onSpeichern: (daten: Omit<PflegeEintrag, 'id'> & { id?: string }) => void;
+  speichert?: boolean;
+  onSpeichern: (daten: EintragSpeicherEingabe) => Promise<void>;
   onAbbrechen: () => void;
 }
 
@@ -26,36 +28,44 @@ function zuDatetimeLocalWert(iso: string): string {
 /**
  * Formular zum Anlegen oder Bearbeiten eines Pflege-Eintrags.
  * Enthaelt getrennte Felder fuer "Aufgabe" und ausklappbares "Intervall"
- * sowie die manuelle Korrektur von "Zuletzt erledigt am / von".
+ * sowie die manuelle Korrektur von "Zuletzt erledigt am / von" im Bearbeitungsmodus.
  */
 export function EintragFormular({
   neu,
   eintrag,
   aktuellerBenutzer,
   mitgliederNamen,
+  speichert = false,
   onSpeichern,
   onAbbrechen,
 }: EintragFormularProps) {
-  const jetzt = new Date();
   const [name, setName] = useState(eintrag?.name ?? '');
   const [kategorie, setKategorie] = useState<Kategorie>(eintrag?.kategorie ?? 'haustier');
   const [standort, setStandort] = useState(eintrag?.standort ?? '');
   const [aufgabe, setAufgabe] = useState(eintrag?.aufgabe ?? '');
   const [intervall, setIntervall] = useState<IntervallConfig>(
-    eintrag?.intervall ?? {
-      typ: 'taeglich',
-      uhrzeiten: ['09:00'],
-      wochentage: [...ALLE_WOCHENTAGE],
-      woechentag: zuDeutschemWochentag(jetzt),
-    },
+    () =>
+      eintrag?.intervall ?? {
+        typ: 'taeglich',
+        uhrzeiten: ['09:00'],
+        wochentage: [...ALLE_WOCHENTAGE],
+        woechentag: zuDeutschemWochentag(new Date()),
+      },
   );
   const [foto, setFoto] = useState<string | undefined>(eintrag?.foto);
-  const [fotoName, setFotoName] = useState(eintrag?.foto ? 'Aktuelles Standortfoto' : 'Keine Datei ausgewählt');
-  const [zuletztLokal, setZuletztLokal] = useState(
-    zuDatetimeLocalWert(eintrag?.zuletztErledigtAm ?? jetzt.toISOString()),
+  const [fotoName, setFotoName] = useState(
+    eintrag?.foto ? 'Aktuelles Standortfoto' : 'Keine Datei ausgewählt',
   );
-  const [zuletztVon, setZuletztVon] = useState(eintrag?.zuletztErledigtVon ?? aktuellerBenutzer.name);
+  const [zuletztLokal, setZuletztLokal] = useState(() =>
+    zuDatetimeLocalWert(eintrag?.zuletztErledigtAm ?? new Date().toISOString()),
+  );
+  const [zuletztVon, setZuletztVon] = useState(
+    eintrag?.zuletztErledigtVon ?? aktuellerBenutzer.name,
+  );
   const [fehler, setFehler] = useState('');
+  const [sendet, setSendet] = useState(false);
+
+  const beschaeftigt = speichert || sendet;
 
   async function beiFotoAuswahl(event: React.ChangeEvent<HTMLInputElement>) {
     const datei = event.target.files?.[0];
@@ -70,39 +80,60 @@ export function EintragFormular({
     }
   }
 
-  function absenden(event: React.FormEvent<HTMLFormElement>) {
+  async function absenden(event: React.FormEvent<HTMLFormElement>) {
     event.preventDefault();
     if (!name.trim() || !standort.trim() || !aufgabe.trim()) {
       setFehler('Bitte fülle Bezeichnung, Standort und Aufgabe aus.');
       return;
     }
 
-    const korrigiertesDatum = zuletztLokal ? new Date(zuletztLokal) : new Date();
-    if (Number.isNaN(korrigiertesDatum.getTime())) {
-      setFehler('Bitte gib ein gültiges Datum für die letzte Erledigung an.');
-      return;
-    }
-
     const saubereUhrzeiten = normalisiereUhrzeiten(intervall.uhrzeiten);
-    onSpeichern({
+    const sauberesIntervall: IntervallConfig = {
+      ...intervall,
+      uhrzeiten: saubereUhrzeiten,
+      wochentage:
+        intervall.wochentage.length > 0 ? intervall.wochentage : [...ALLE_WOCHENTAGE],
+    };
+
+    const payload: EintragSpeicherEingabe = {
       id: eintrag?.id,
       name: name.trim(),
       kategorie,
       standort: standort.trim(),
       aufgabe: aufgabe.trim(),
-      intervall: {
-        ...intervall,
-        uhrzeiten: saubereUhrzeiten,
-        wochentage: intervall.wochentage.length > 0 ? intervall.wochentage : [...ALLE_WOCHENTAGE],
-      },
+      intervall: sauberesIntervall,
       foto,
-      zuletztErledigtAm: korrigiertesDatum.toISOString(),
-      zuletztErledigtVon: zuletztVon.trim() || aktuellerBenutzer.name,
-      abgedecktBis: undefined,
-    });
+    };
+
+    if (!neu) {
+      const korrigiertesDatum = zuletztLokal ? new Date(zuletztLokal) : new Date();
+      if (Number.isNaN(korrigiertesDatum.getTime())) {
+        setFehler('Bitte gib ein gültiges Datum für die letzte Erledigung an.');
+        return;
+      }
+      payload.zuletztErledigtAm = korrigiertesDatum.toISOString();
+      payload.zuletztErledigtVon = zuletztVon.trim() || aktuellerBenutzer.name;
+      payload.abgedecktBis = null;
+    }
+
+    setFehler('');
+    setSendet(true);
+    try {
+      await onSpeichern(payload);
+    } catch (err) {
+      setFehler(
+        err instanceof Error && err.message
+          ? err.message
+          : 'Der Eintrag konnte nicht gespeichert werden.',
+      );
+    } finally {
+      setSendet(false);
+    }
   }
 
-  const bekanntePersonen = Array.from(new Set([aktuellerBenutzer.name, ...mitgliederNamen, zuletztVon].filter(Boolean)));
+  const bekanntePersonen = Array.from(
+    new Set([aktuellerBenutzer.name, ...mitgliederNamen, zuletztVon].filter(Boolean)),
+  );
 
   return (
     <section className="formular-seite">
@@ -118,6 +149,7 @@ export function EintragFormular({
             type="text"
             className="feld-eingabe"
             required
+            disabled={beschaeftigt}
             placeholder="z. B. Katze Minka oder Monstera"
             value={name}
             onChange={(event) => setName(event.target.value)}
@@ -128,10 +160,11 @@ export function EintragFormular({
           <span className="feld-label" id="kategorie-label">
             Kategorie (Auswahl)
           </span>
-          <div className="kategorie-auswahl" role="group" aria-labelledby="kategorie-label">
+          <div className={styles.kategorieAuswahl} role="group" aria-labelledby="kategorie-label">
             <button
               type="button"
-              className={`kategorie-knopf${kategorie === 'haustier' ? ' kategorie-knopf--aktiv' : ''}`}
+              disabled={beschaeftigt}
+              className={`${styles.kategorieKnopf}${kategorie === 'haustier' ? ` ${styles.kategorieKnopfAktiv}` : ''}`}
               aria-pressed={kategorie === 'haustier'}
               onClick={() => setKategorie('haustier')}
             >
@@ -140,7 +173,8 @@ export function EintragFormular({
             </button>
             <button
               type="button"
-              className={`kategorie-knopf${kategorie === 'pflanze' ? ' kategorie-knopf--aktiv' : ''}`}
+              disabled={beschaeftigt}
+              className={`${styles.kategorieKnopf}${kategorie === 'pflanze' ? ` ${styles.kategorieKnopfAktiv}` : ''}`}
               aria-pressed={kategorie === 'pflanze'}
               onClick={() => setKategorie('pflanze')}
             >
@@ -159,6 +193,7 @@ export function EintragFormular({
             type="text"
             className="feld-eingabe"
             required
+            disabled={beschaeftigt}
             placeholder="z. B. Küche am Fenster"
             value={standort}
             onChange={(event) => setStandort(event.target.value)}
@@ -167,9 +202,9 @@ export function EintragFormular({
 
         <div className="feld-gruppe">
           <span className="feld-label">Foto vom Standort (optional)</span>
-          <div className="foto-upload-box">
-            <div className="foto-upload-steuerung">
-              <label className="foto-auswahl-knopf" htmlFor="eintrag-foto">
+          <div className={styles.fotoUploadBox}>
+            <div className={styles.fotoUploadSteuerung}>
+              <label className={styles.fotoAuswahlKnopf} htmlFor="eintrag-foto">
                 <KameraIcon size={18} />
                 <span>Foto wählen...</span>
                 <input
@@ -177,24 +212,26 @@ export function EintragFormular({
                   type="file"
                   accept="image/jpeg,image/png,image/webp"
                   className="visuell-versteckt"
+                  disabled={beschaeftigt}
                   onChange={beiFotoAuswahl}
                 />
               </label>
-              <span className="foto-dateiname">{fotoName}</span>
+              <span className={styles.fotoDateiname}>{fotoName}</span>
             </div>
 
             {foto && (
-              <div className="foto-vorschau-wrap">
+              <div className={styles.fotoVorschauWrap}>
                 <img
                   src={foto}
                   alt={`Vorschau für ${name || 'Eintrag'}`}
-                  className="foto-vorschau-bild"
+                  className={styles.fotoVorschauBild}
                   width={640}
                   height={360}
                 />
                 <button
                   type="button"
-                  className="foto-entfernen-knopf"
+                  className={styles.fotoEntfernenKnopf}
+                  disabled={beschaeftigt}
                   onClick={() => {
                     setFoto(undefined);
                     setFotoName('Keine Datei ausgewählt');
@@ -216,6 +253,7 @@ export function EintragFormular({
             type="text"
             className="feld-eingabe"
             required
+            disabled={beschaeftigt}
             placeholder="z. B. 500 ml gießen oder füttern"
             value={aufgabe}
             onChange={(event) => setAufgabe(event.target.value)}
@@ -226,43 +264,52 @@ export function EintragFormular({
           <span className="feld-label" id="intervall-label">
             Intervall
           </span>
-          <IntervallAuswahl labelId="intervall-label" wert={intervall} onChange={setIntervall} />
+          <IntervallAuswahl
+            labelId="intervall-label"
+            wert={intervall}
+            disabled={beschaeftigt}
+            onChange={setIntervall}
+          />
         </div>
 
-        <div className="feld-gruppe">
-          <span className="feld-label">Zuletzt erledigt am / von (Status-Korrektur)</span>
-          <div className="status-korrektur-grid">
-            <div>
-              <label className="visuell-versteckt" htmlFor="zuletzt-zeit">
-                Zeitpunkt der letzten Erledigung
-              </label>
-              <input
-                id="zuletzt-zeit"
-                type="datetime-local"
-                className="feld-eingabe"
-                value={zuletztLokal}
-                onChange={(event) => setZuletztLokal(event.target.value)}
-              />
-            </div>
-            <div>
-              <label className="visuell-versteckt" htmlFor="zuletzt-person">
-                Erledigt von
-              </label>
-              <select
-                id="zuletzt-person"
-                className="feld-auswahl"
-                value={zuletztVon}
-                onChange={(event) => setZuletztVon(event.target.value)}
-              >
-                {bekanntePersonen.map((person) => (
-                  <option key={person} value={person}>
-                    {person}
-                  </option>
-                ))}
-              </select>
+        {!neu && (
+          <div className="feld-gruppe">
+            <span className="feld-label">Zuletzt erledigt am / von (Status-Korrektur)</span>
+            <div className={styles.statusKorrekturGrid}>
+              <div>
+                <label className="visuell-versteckt" htmlFor="zuletzt-zeit">
+                  Zeitpunkt der letzten Erledigung
+                </label>
+                <input
+                  id="zuletzt-zeit"
+                  type="datetime-local"
+                  className="feld-eingabe"
+                  disabled={beschaeftigt}
+                  value={zuletztLokal}
+                  onChange={(event) => setZuletztLokal(event.target.value)}
+                />
+              </div>
+              <div>
+                <label className="visuell-versteckt" htmlFor="zuletzt-person">
+                  Erledigt von
+                </label>
+                <select
+                  id="zuletzt-person"
+                  className="feld-auswahl"
+                  disabled={beschaeftigt}
+                  value={zuletztVon}
+                  onChange={(event) => setZuletztVon(event.target.value)}
+                >
+                  {bekanntePersonen.map((person) => (
+                    <option key={person} value={person}>
+                      {person}
+                    </option>
+                  ))}
+                </select>
+              </div>
             </div>
           </div>
-        </div>
+        )}
 
         {fehler && (
           <p className="formular-fehlerbox" role="alert">
@@ -271,10 +318,15 @@ export function EintragFormular({
         )}
 
         <div className="formular-aktionen">
-          <button type="submit" className="knopf-primaer">
-            Speichern
+          <button type="submit" className="knopf-primaer" disabled={beschaeftigt}>
+            {beschaeftigt ? 'Wird gespeichert…' : 'Speichern'}
           </button>
-          <button type="button" className="knopf-sekundaer" onClick={onAbbrechen}>
+          <button
+            type="button"
+            className="knopf-sekundaer"
+            onClick={onAbbrechen}
+            disabled={beschaeftigt}
+          >
             Abbrechen
           </button>
         </div>

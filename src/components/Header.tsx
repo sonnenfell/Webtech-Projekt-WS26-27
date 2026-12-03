@@ -1,30 +1,30 @@
 import { useEffect, useRef, useState } from 'react';
 import type { Benutzer, PflegeListe } from '../types/pflege';
 import { BenutzerIcon, ChevronUntenIcon, HakenIcon, LogoIcon } from './Icons';
-import './Header.css';
+import styles from './Header.module.css';
 
 interface HeaderProps {
   benutzer: Benutzer | null;
   listen: PflegeListe[];
   aktiveListeId: string;
+  speichert?: boolean;
   onLogoKlick: () => void;
-  onAnmeldenKlick: () => void;
   onListeWaehlen: (listeId: string) => void;
   onNeueListeKlick: () => void;
   onListeBeitretenKlick: () => void;
-  onAbmelden: () => void;
+  onAbmelden: () => Promise<void>;
 }
 
 /**
  * Kopfzeile mit klickbarem Logo (zurueck zur Hauptansicht) und Benutzerbutton.
- * Das Nutzermenue enthaelt ausschliesslich Listenwechsel, Neue Liste / Beitreten und Abmelden.
+ * Im abgemeldeten Zustand wird ein schlichtes Layout ohne fremde Daten gezeigt.
  */
 export function Header({
   benutzer,
   listen,
   aktiveListeId,
+  speichert = false,
   onLogoKlick,
-  onAnmeldenKlick,
   onListeWaehlen,
   onNeueListeKlick,
   onListeBeitretenKlick,
@@ -57,11 +57,11 @@ export function Header({
   }, [menueOffen]);
 
   return (
-    <header className="app-header">
-      <div className="app-header-innen">
+    <header className={styles.header}>
+      <div className={styles.innen}>
         <button
           type="button"
-          className="header-logo-knopf"
+          className={styles.logoKnopf}
           onClick={() => {
             setMenueOffen(false);
             onLogoKlick();
@@ -73,10 +73,10 @@ export function Header({
         </button>
 
         {benutzer ? (
-          <div className="header-benutzer-bereich" ref={bereichRef}>
+          <div className={styles.benutzerBereich} ref={bereichRef}>
             <button
               type="button"
-              className="header-benutzer-knopf"
+              className={styles.benutzerKnopf}
               aria-expanded={menueOffen}
               aria-haspopup="menu"
               aria-controls="benutzer-menue-popover"
@@ -88,15 +88,15 @@ export function Header({
             </button>
 
             {menueOffen && (
-              <div id="benutzer-menue-popover" className="benutzer-menue" role="menu">
-                <div className="benutzer-menue-kopf">
-                  <span className="benutzer-menue-name">{benutzer.name}</span>
-                  <span className="benutzer-menue-email">{benutzer.email}</span>
+              <div id="benutzer-menue-popover" className={styles.menue} role="menu">
+                <div className={styles.menueKopf}>
+                  <span className={styles.menueName}>{benutzer.name}</span>
+                  <span className={styles.menueEmail}>{benutzer.email}</span>
                 </div>
 
                 {listen.length > 0 && (
-                  <div className="benutzer-menue-gruppe">
-                    <p className="benutzer-menue-ueberschrift">Zwischen Listen wechseln</p>
+                  <div className={styles.menueGruppe}>
+                    <p className={styles.menueUeberschrift}>Zwischen Listen wechseln</p>
                     {listen.map((liste) => {
                       const aktiv = liste.id === aktiveListeId;
                       return (
@@ -105,7 +105,7 @@ export function Header({
                           type="button"
                           role="menuitemradio"
                           aria-checked={aktiv}
-                          className={`benutzer-menue-eintrag${aktiv ? ' benutzer-menue-eintrag--aktiv' : ''}`}
+                          className={`${styles.menueEintrag}${aktiv ? ` ${styles.menueEintragAktiv}` : ''}`}
                           onClick={() => {
                             setMenueOffen(false);
                             onListeWaehlen(liste.id);
@@ -119,12 +119,12 @@ export function Header({
                   </div>
                 )}
 
-                <div className="benutzer-menue-gruppe">
-                  <p className="benutzer-menue-ueberschrift">Liste hinzufügen</p>
+                <div className={styles.menueGruppe}>
+                  <p className={styles.menueUeberschrift}>Liste hinzufügen</p>
                   <button
                     type="button"
                     role="menuitem"
-                    className="benutzer-menue-eintrag"
+                    className={styles.menueEintrag}
                     onClick={() => {
                       setMenueOffen(false);
                       onNeueListeKlick();
@@ -135,7 +135,7 @@ export function Header({
                   <button
                     type="button"
                     role="menuitem"
-                    className="benutzer-menue-eintrag"
+                    className={styles.menueEintrag}
                     onClick={() => {
                       setMenueOffen(false);
                       onListeBeitretenKlick();
@@ -145,14 +145,15 @@ export function Header({
                   </button>
                 </div>
 
-                <div className="benutzer-menue-gruppe">
+                <div className={styles.menueGruppe}>
                   <button
                     type="button"
                     role="menuitem"
-                    className="benutzer-menue-eintrag benutzer-menue-eintrag--abmelden"
+                    disabled={speichert}
+                    className={`${styles.menueEintrag} ${styles.menueEintragAbmelden}`}
                     onClick={() => {
                       setMenueOffen(false);
-                      onAbmelden();
+                      void onAbmelden();
                     }}
                   >
                     <span>Abmelden</span>
@@ -162,10 +163,10 @@ export function Header({
             )}
           </div>
         ) : (
-          <button type="button" className="header-benutzer-knopf" onClick={onAnmeldenKlick}>
-            <BenutzerIcon size={18} />
-            <span>Anmelden</span>
-          </button>
+          <span className={styles.abgemeldetBadge}>
+            <BenutzerIcon size={16} />
+            <span>Anmeldung</span>
+          </span>
         )}
       </div>
     </header>

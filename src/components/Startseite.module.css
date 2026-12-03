@@ -1,15 +1,15 @@
-.startseite-bereich {
+.bereich {
   touch-action: pan-y;
 }
 
-.startseite-aktion-leiste {
+.aktionLeiste {
   display: flex;
   flex-direction: column;
   gap: 10px;
   margin-bottom: 18px;
 }
 
-.neuer-eintrag-knopf {
+.neuerEintragKnopf {
   display: inline-flex;
   align-items: center;
   justify-content: center;
@@ -26,11 +26,11 @@
   transition: background-color 140ms ease;
 }
 
-.neuer-eintrag-knopf:hover {
+.neuerEintragKnopf:hover {
   background: var(--primaer-hover);
 }
 
-.wisch-leiste {
+.wischLeiste {
   display: flex;
   align-items: center;
   justify-content: space-between;
@@ -43,13 +43,13 @@
   font-size: 13px;
 }
 
-.wisch-punkte {
+.wischPunkte {
   display: flex;
   align-items: center;
   gap: 2px;
 }
 
-.wisch-punkt {
+.wischPunkt {
   position: relative;
   display: inline-flex;
   align-items: center;
@@ -62,7 +62,7 @@
   background: transparent;
 }
 
-.wisch-punkt::after {
+.wischPunkt::after {
   content: '';
   width: 10px;
   height: 10px;
@@ -72,51 +72,18 @@
   transition: width 140ms ease, background-color 140ms ease;
 }
 
-.wisch-punkt--aktiv::after {
+.wischPunktAktiv::after {
   width: 22px;
   background: var(--primaer);
 }
 
-.gast-hinweis {
-  margin-bottom: 18px;
-  padding: 14px 16px;
-  border: 1.5px solid var(--rahmen);
-  border-radius: var(--radius-karte);
-  background: var(--bg-karte);
-  display: flex;
-  flex-wrap: wrap;
-  align-items: center;
-  justify-content: space-between;
-  gap: 12px;
-}
-
-.gast-hinweis p {
-  margin: 0;
-  color: var(--text-sekundaer);
-  font-size: 15px;
-}
-
-.gast-hinweis-knopf {
-  min-height: 44px;
-  padding: 10px 16px;
-  border: 0;
-  border-radius: 10px;
-  background: var(--primaer);
-  color: #ffffff;
-  font-weight: 700;
-}
-
-.gast-hinweis-knopf:hover {
-  background: var(--primaer-hover);
-}
-
-.pflege-liste {
+.pflegeListe {
   display: grid;
   grid-template-columns: minmax(0, 1fr);
   gap: 14px;
 }
 
-.leere-liste-karte {
+.leereListeKarte {
   padding: 28px 20px;
   border: 1.5px dashed var(--rahmen-input);
   border-radius: var(--radius-karte);
@@ -126,29 +93,29 @@
 }
 
 @media (min-width: 720px) {
-  .startseite-aktion-leiste {
+  .aktionLeiste {
     flex-direction: row;
     align-items: center;
     justify-content: space-between;
   }
 
-  .neuer-eintrag-knopf {
+  .neuerEintragKnopf {
     width: auto;
     min-width: 220px;
   }
 
-  .pflege-liste {
+  .pflegeListe {
     grid-template-columns: repeat(2, minmax(0, 1fr));
     gap: 16px;
   }
 
-  .wisch-leiste {
+  .wischLeiste {
     display: none;
   }
 }
 
 @media (min-width: 1080px) {
-  .pflege-liste {
+  .pflegeListe {
     grid-template-columns: repeat(3, minmax(0, 1fr));
   }
 }

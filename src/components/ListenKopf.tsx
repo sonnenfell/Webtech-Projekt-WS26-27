@@ -1,12 +1,11 @@
 import { useEffect, useRef, useState } from 'react';
 import type { PflegeListe } from '../types/pflege';
 import { ChevronUntenIcon, EinstellungenIcon, HakenIcon } from './Icons';
-import './ListenKopf.css';
+import styles from './ListenKopf.module.css';
 
 interface ListenKopfProps {
   aktiveListe: PflegeListe;
   verfuegbareListen: PflegeListe[];
-  istAngemeldet: boolean;
   onListeWaehlen: (listeId: string) => void;
   onEinstellungenOeffnen: () => void;
 }
@@ -18,13 +17,12 @@ interface ListenKopfProps {
 export function ListenKopf({
   aktiveListe,
   verfuegbareListen,
-  istAngemeldet,
   onListeWaehlen,
   onEinstellungenOeffnen,
 }: ListenKopfProps) {
   const [dropdownOffen, setDropdownOffen] = useState(false);
   const wrapRef = useRef<HTMLDivElement>(null);
-  const hatMehrereListen = istAngemeldet && verfuegbareListen.length > 1;
+  const hatMehrereListen = verfuegbareListen.length > 1;
 
   useEffect(() => {
     if (!dropdownOffen) return;
@@ -50,14 +48,14 @@ export function ListenKopf({
   }, [dropdownOffen]);
 
   return (
-    <div className="listenkopf">
-      <div className="listenkopf-titel-wrap" ref={wrapRef}>
+    <div className={styles.listenkopf}>
+      <div className={styles.titelWrap} ref={wrapRef}>
         {hatMehrereListen ? (
           <>
-            <h1 className="listenkopf-ueberschrift">
+            <h1 className={styles.ueberschrift}>
               <button
                 type="button"
-                className="listenkopf-dropdown-knopf"
+                className={styles.dropdownKnopf}
                 aria-expanded={dropdownOffen}
                 aria-haspopup="listbox"
                 aria-controls="start-listen-auswahl"
@@ -70,7 +68,7 @@ export function ListenKopf({
             {dropdownOffen && (
               <div
                 id="start-listen-auswahl"
-                className="listenkopf-dropdown-liste"
+                className={styles.dropdownListe}
                 role="listbox"
                 aria-label="Liste wechseln"
               >
@@ -82,7 +80,7 @@ export function ListenKopf({
                       type="button"
                       role="option"
                       aria-selected={aktiv}
-                      className={`listenkopf-dropdown-option${aktiv ? ' listenkopf-dropdown-option--aktiv' : ''}`}
+                      className={`${styles.dropdownOption}${aktiv ? ` ${styles.dropdownOptionAktiv}` : ''}`}
                       onClick={() => {
                         setDropdownOffen(false);
                         onListeWaehlen(liste.id);
@@ -97,21 +95,19 @@ export function ListenKopf({
             )}
           </>
         ) : (
-          <h1 className="listenkopf-ueberschrift">{aktiveListe.name}</h1>
+          <h1 className={styles.ueberschrift}>{aktiveListe.name}</h1>
         )}
       </div>
 
-      {istAngemeldet && (
-        <button
-          type="button"
-          className="listenkopf-einstellungen"
-          onClick={onEinstellungenOeffnen}
-          aria-label={`Einstellungen für ${aktiveListe.name}`}
-        >
-          <EinstellungenIcon size={18} />
-          <span>Einstellungen</span>
-        </button>
-      )}
+      <button
+        type="button"
+        className={styles.einstellungen}
+        onClick={onEinstellungenOeffnen}
+        aria-label={`Einstellungen für ${aktiveListe.name}`}
+      >
+        <EinstellungenIcon size={18} />
+        <span>Einstellungen</span>
+      </button>
     </div>
   );
 }

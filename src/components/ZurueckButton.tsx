@@ -1,5 +1,5 @@
 import { PfeilLinksIcon } from './Icons';
-import './ZurueckButton.css';
+import styles from './ZurueckButton.module.css';
 
 interface ZurueckButtonProps {
   onClick: () => void;
@@ -12,8 +12,8 @@ interface ZurueckButtonProps {
  */
 export function ZurueckButton({ onClick, beschriftung = 'Zurück' }: ZurueckButtonProps) {
   return (
-    <div className="zurueck-bereich">
-      <button type="button" className="zurueck-knopf" onClick={onClick}>
+    <div className={styles.bereich}>
+      <button type="button" className={styles.knopf} onClick={onClick}>
         <PfeilLinksIcon size={20} />
         <span>{beschriftung}</span>
       </button>

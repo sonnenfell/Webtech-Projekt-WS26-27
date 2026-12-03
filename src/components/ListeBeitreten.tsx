@@ -5,8 +5,8 @@ import { ZurueckButton } from './ZurueckButton';
 
 interface ListeBeitretenProps {
   benutzer: Benutzer;
-  beispielCode?: string;
-  onBeitreten: (code: string) => { erfolg: boolean; fehler?: string };
+  speichert?: boolean;
+  onBeitreten: (code: string) => Promise<void>;
   onZurueck: () => void;
 }
 
@@ -16,14 +16,17 @@ interface ListeBeitretenProps {
  */
 export function ListeBeitreten({
   benutzer,
-  beispielCode,
+  speichert = false,
   onBeitreten,
   onZurueck,
 }: ListeBeitretenProps) {
   const [codeEingabe, setCodeEingabe] = useState('');
   const [fehler, setFehler] = useState('');
+  const [sendet, setSendet] = useState(false);
 
-  function absenden(event: React.FormEvent<HTMLFormElement>) {
+  const beschaeftigt = speichert || sendet;
+
+  async function absenden(event: React.FormEvent<HTMLFormElement>) {
     event.preventDefault();
     const bereinigt = normalisiereCodeEingabe(codeEingabe);
     if (!bereinigt) {
@@ -31,9 +34,18 @@ export function ListeBeitreten({
       return;
     }
 
-    const ergebnis = onBeitreten(bereinigt);
-    if (!ergebnis.erfolg) {
-      setFehler(ergebnis.fehler ?? 'Der Beitritt war nicht möglich.');
+    setFehler('');
+    setSendet(true);
+    try {
+      await onBeitreten(bereinigt);
+    } catch (err) {
+      setFehler(
+        err instanceof Error && err.message
+          ? err.message
+          : 'Der Beitritt war nicht möglich.',
+      );
+    } finally {
+      setSendet(false);
     }
   }
 
@@ -59,6 +71,7 @@ export function ListeBeitreten({
             autoCapitalize="characters"
             placeholder="z. B. WEBER-24"
             value={codeEingabe}
+            disabled={beschaeftigt}
             onChange={(event) => {
               setCodeEingabe(event.target.value.toUpperCase());
               setFehler('');
@@ -68,13 +81,6 @@ export function ListeBeitreten({
           />
         </div>
 
-        {beispielCode && (
-          <p className="sektion-erklaerung">
-            Zum Ausprobieren steht für &bdquo;Urlaubsvertretung (Familie Weber)&ldquo; der Code{' '}
-            <strong>{beispielCode}</strong> bereit.
-          </p>
-        )}
-
         {fehler && (
           <p id="beitritt-fehler" className="formular-fehlerbox" role="alert">
             {fehler}
@@ -82,10 +88,15 @@ export function ListeBeitreten({
         )}
 
         <div className="formular-aktionen">
-          <button type="submit" className="knopf-primaer">
-            Liste beitreten
+          <button type="submit" className="knopf-primaer" disabled={beschaeftigt}>
+            {beschaeftigt ? 'Tritt bei…' : 'Liste beitreten'}
           </button>
-          <button type="button" className="knopf-sekundaer" onClick={onZurueck}>
+          <button
+            type="button"
+            className="knopf-sekundaer"
+            onClick={onZurueck}
+            disabled={beschaeftigt}
+          >
             Abbrechen
           </button>
         </div>

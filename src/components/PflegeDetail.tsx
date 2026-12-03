@@ -9,15 +9,16 @@ import {
 import { BestaetigungsDialog } from './BestaetigungsDialog';
 import { BlattIcon, KameraIcon, PfoteIcon } from './Icons';
 import { ZurueckButton } from './ZurueckButton';
-import './PflegeDetail.css';
+import styles from './PflegeDetail.module.css';
 
 interface PflegeDetailProps {
   eintrag: PflegeEintrag;
   listenName: string;
-  istAngemeldet: boolean;
+  jetzt: Date;
+  speichert?: boolean;
   onBearbeiten: () => void;
-  onErledigt: () => void;
-  onLoeschen: () => void;
+  onErledigt: () => Promise<void>;
+  onLoeschen: () => Promise<void>;
   onZurueck: () => void;
 }
 
@@ -28,105 +29,123 @@ interface PflegeDetailProps {
 export function PflegeDetail({
   eintrag,
   listenName,
-  istAngemeldet,
+  jetzt,
+  speichert = false,
   onBearbeiten,
   onErledigt,
   onLoeschen,
   onZurueck,
 }: PflegeDetailProps) {
   const [loeschenOffen, setLoeschenOffen] = useState(false);
-  const jetzt = new Date();
   const status = berechneAufgabenStatus(eintrag, jetzt);
   const statusKlasse =
     status.typ === 'ueberfaellig'
-      ? 'detail-status--rot'
+      ? styles.statusRot
       : status.typ === 'faellig'
-        ? 'detail-status--gelb'
-        : 'detail-status--gruen';
+        ? styles.statusGelb
+        : styles.statusGruen;
+  const kategorieKlasse =
+    eintrag.kategorie === 'haustier'
+      ? 'kategorie-badge kategorie-badge--haustier'
+      : 'kategorie-badge kategorie-badge--pflanze';
 
   return (
-    <article className="detail-seite">
-      <div className="detail-karte">
-        <div className="detail-foto-rahmen">
+    <article className={styles.seite}>
+      <div className={styles.karte}>
+        <div className={styles.fotoRahmen}>
           {eintrag.foto ? (
             <img
               src={eintrag.foto}
               alt={`Standortfoto von ${eintrag.name}`}
-              className="detail-foto"
+              className={styles.foto}
               width={640}
               height={360}
             />
           ) : (
-            <div className="detail-foto-leer">
+            <div className={styles.fotoLeer}>
               <KameraIcon size={36} />
               <strong>Kein Foto hochgeladen</strong>
               <p>
-                Gehe auf &bdquo;Bearbeiten&ldquo;, um ein Foto von &bdquo;{eintrag.standort}&ldquo; hinzuzufügen.
+                Gehe auf &bdquo;Bearbeiten&ldquo;, um ein Foto von &bdquo;{eintrag.standort}&ldquo;
+                hinzuzufügen.
               </p>
             </div>
           )}
         </div>
 
-        <div className="detail-kopf">
-          <h1 className="detail-titel">{eintrag.name}</h1>
-          <span className="kategorie-badge">
+        <div className={styles.kopf}>
+          <h1 className={styles.titel}>{eintrag.name}</h1>
+          <span className={kategorieKlasse}>
             {eintrag.kategorie === 'haustier' ? <PfoteIcon size={15} /> : <BlattIcon size={15} />}
             <span>{eintrag.kategorie === 'haustier' ? 'Haustier' : 'Pflanze'}</span>
           </span>
         </div>
 
-        <dl className="detail-liste">
-          <div className="detail-eintrag">
+        <dl className={styles.liste}>
+          <div className={styles.eintrag}>
             <dt>Standort / Ort</dt>
             <dd>{eintrag.standort}</dd>
           </div>
-          <div className="detail-eintrag">
+          <div className={styles.eintrag}>
             <dt>Aufgabe</dt>
             <dd>{eintrag.aufgabe}</dd>
           </div>
-          <div className="detail-eintrag">
+          <div className={styles.eintrag}>
             <dt>Intervall</dt>
             <dd>{formatiereIntervallKurz(eintrag.intervall)}</dd>
           </div>
-          <div className="detail-eintrag">
+          <div className={styles.eintrag}>
             <dt>Zuletzt versorgt am / von</dt>
             <dd className={statusKlasse}>
-              {formatiereVergangen(eintrag.zuletztErledigtAm, jetzt)} (von {eintrag.zuletztErledigtVon})
+              {formatiereVergangen(eintrag.zuletztErledigtAm, jetzt)} (von{' '}
+              {eintrag.zuletztErledigtVon})
             </dd>
           </div>
-          <div className="detail-eintrag">
+          <div className={styles.eintrag}>
             <dt>Nächster Termin</dt>
             <dd className={statusKlasse}>{formatiereNaechstenTermin(status, jetzt)}</dd>
           </div>
         </dl>
       </div>
 
-      {istAngemeldet && (
-        <div className="detail-aktionen">
-          <button type="button" className="detail-knopf-erledigt" onClick={onErledigt}>
-            Jetzt als erledigt markieren
-          </button>
-          <button type="button" className="knopf-primaer" onClick={onBearbeiten}>
-            Bearbeiten / Status korrigieren
-          </button>
-          <button
-            type="button"
-            className="detail-knopf-loeschen"
-            onClick={() => setLoeschenOffen(true)}
-          >
-            Eintrag löschen
-          </button>
-        </div>
-      )}
+      <div className={styles.aktionen}>
+        <button
+          type="button"
+          className={styles.knopfErledigt}
+          disabled={speichert}
+          onClick={() => {
+            void onErledigt();
+          }}
+        >
+          Jetzt als erledigt markieren
+        </button>
+        <button
+          type="button"
+          className="knopf-primaer"
+          disabled={speichert}
+          onClick={onBearbeiten}
+        >
+          Bearbeiten / Status korrigieren
+        </button>
+        <button
+          type="button"
+          className={styles.knopfLoeschen}
+          disabled={speichert}
+          onClick={() => setLoeschenOffen(true)}
+        >
+          Eintrag löschen
+        </button>
+      </div>
 
       {loeschenOffen && (
         <BestaetigungsDialog
           titel="Eintrag wirklich löschen?"
           beschreibung={`Möchtest du "${eintrag.name}" dauerhaft aus der Liste (${listenName}) entfernen?`}
           bestaetigenText="Ja, löschen"
+          disabled={speichert}
           onBestaetigen={() => {
             setLoeschenOffen(false);
-            onLoeschen();
+            void onLoeschen();
           }}
           onAbbrechen={() => setLoeschenOffen(false)}
         />

@@ -1,9 +1,9 @@
-.detail-seite {
+.seite {
   max-width: 700px;
   margin: 0 auto;
 }
 
-.detail-karte {
+.karte {
   padding: 20px;
   border: 1.5px solid var(--rahmen);
   border-radius: 16px;
@@ -11,20 +11,20 @@
   box-shadow: var(--schatten-karte);
 }
 
-.detail-foto-rahmen {
+.fotoRahmen {
   margin-bottom: 18px;
   overflow: hidden;
   border-radius: 12px;
 }
 
-.detail-foto {
+.foto {
   display: block;
   width: 100%;
   aspect-ratio: 16 / 9;
   object-fit: cover;
 }
 
-.detail-foto-leer {
+.fotoLeer {
   display: flex;
   flex-direction: column;
   align-items: center;
@@ -39,17 +39,17 @@
   text-align: center;
 }
 
-.detail-foto-leer strong {
+.fotoLeer strong {
   color: var(--text-haupt);
 }
 
-.detail-foto-leer p {
+.fotoLeer p {
   margin: 0;
   font-size: 14px;
   max-width: 340px;
 }
 
-.detail-kopf {
+.kopf {
   display: flex;
   flex-wrap: wrap;
   align-items: center;
@@ -58,7 +58,7 @@
   margin-bottom: 18px;
 }
 
-.detail-titel {
+.titel {
   margin: 0;
   font-size: clamp(24px, 3vw, 32px);
   line-height: 1.2;
@@ -66,13 +66,13 @@
   overflow-wrap: anywhere;
 }
 
-.detail-liste {
+.liste {
   display: grid;
   gap: 16px;
   margin: 0;
 }
 
-.detail-eintrag dt {
+.eintrag dt {
   font-size: 12px;
   font-weight: 800;
   letter-spacing: 0.05em;
@@ -81,36 +81,36 @@
   margin-bottom: 3px;
 }
 
-.detail-eintrag dd {
+.eintrag dd {
   margin: 0;
   font-size: 17px;
   color: var(--text-haupt);
   overflow-wrap: anywhere;
 }
 
-.detail-status--gruen {
+.statusGruen {
   color: var(--gruen-text);
   font-weight: 700;
 }
 
-.detail-status--gelb {
+.statusGelb {
   color: var(--gelb-text);
   font-weight: 700;
 }
 
-.detail-status--rot {
+.statusRot {
   color: var(--rot-text);
   font-weight: 700;
 }
 
-.detail-aktionen {
+.aktionen {
   display: flex;
   flex-direction: column;
   gap: 12px;
   margin-top: 20px;
 }
 
-.detail-knopf-erledigt {
+.knopfErledigt {
   width: 100%;
   min-height: 50px;
   padding: 12px 18px;
@@ -122,11 +122,17 @@
   font-weight: 700;
 }
 
-.detail-knopf-erledigt:hover {
+.knopfErledigt:hover:not(:disabled) {
   background: #dcecd9;
 }
 
-.detail-knopf-loeschen {
+.knopfErledigt:disabled,
+.knopfLoeschen:disabled {
+  opacity: 0.6;
+  cursor: not-allowed;
+}
+
+.knopfLoeschen {
   width: 100%;
   min-height: 50px;
   padding: 12px 18px;
@@ -138,21 +144,21 @@
   font-weight: 700;
 }
 
-.detail-knopf-loeschen:hover {
+.knopfLoeschen:hover:not(:disabled) {
   background: #fee2e2;
 }
 
 @media (min-width: 640px) {
-  .detail-karte {
+  .karte {
     padding: 26px;
   }
 
-  .detail-aktionen {
+  .aktionen {
     display: grid;
     grid-template-columns: repeat(2, minmax(0, 1fr));
   }
 
-  .detail-knopf-erledigt {
+  .knopfErledigt {
     grid-column: 1 / -1;
   }
 }

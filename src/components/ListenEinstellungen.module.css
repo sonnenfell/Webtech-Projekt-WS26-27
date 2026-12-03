@@ -1,14 +1,14 @@
-.einstellungen-seite {
+.seite {
   max-width: 720px;
   margin: 0 auto;
 }
 
-.einstellungen-stapel {
+.stapel {
   display: grid;
   gap: 20px;
 }
 
-.einstellungen-sektion {
+.sektion {
   padding: 20px;
   border: 1.5px solid var(--rahmen);
   border-radius: 16px;
@@ -16,27 +16,42 @@
   box-shadow: var(--schatten-karte);
 }
 
-.einstellungen-sektion h2 {
+.sektion h2 {
   margin: 0 0 8px;
   font-size: 20px;
   color: var(--text-haupt);
 }
 
-.sektion-erklaerung {
-  margin: 0 0 16px;
-  font-size: 14px;
-  color: var(--text-sekundaer);
-  line-height: 1.5;
-}
-
-.name-speichern-zeile {
+.nameSpeichernZeile {
   display: flex;
   flex-direction: column;
   gap: 10px;
 }
 
-.mitglieder-liste,
-.codes-liste {
+.nameLesend {
+  margin: 0 0 12px;
+  padding: 12px 14px;
+  border: 1.5px solid var(--rahmen);
+  border-radius: 10px;
+  background: #f8fbf7;
+  color: var(--text-haupt);
+  font-size: 17px;
+  font-weight: 700;
+}
+
+.rollenHinweis {
+  margin: 0;
+  padding: 12px 14px;
+  border: 1.5px solid var(--rahmen);
+  border-radius: 12px;
+  background: var(--bg-sekundaer);
+  color: var(--text-sekundaer);
+  font-size: 14px;
+  line-height: 1.5;
+}
+
+.mitgliederListe,
+.codesListe {
   display: grid;
   gap: 10px;
   margin: 0;
@@ -44,8 +59,8 @@
   list-style: none;
 }
 
-.mitglied-eintrag,
-.code-eintrag {
+.mitgliedEintrag,
+.codeEintrag {
   display: flex;
   flex-wrap: wrap;
   align-items: center;
@@ -57,13 +72,13 @@
   background: #f8fbf7;
 }
 
-.mitglied-info,
-.code-info {
+.mitgliedInfo,
+.codeInfo {
   min-width: 0;
   flex: 1;
 }
 
-.mitglied-name {
+.mitgliedName {
   display: flex;
   flex-wrap: wrap;
   align-items: center;
@@ -72,7 +87,7 @@
   color: var(--text-haupt);
 }
 
-.rolle-badge {
+.rolleBadge {
   padding: 2px 8px;
   border-radius: 999px;
   background: var(--gruen-flaeche);
@@ -81,8 +96,8 @@
   font-weight: 700;
 }
 
-.mitglied-email,
-.code-gueltigkeit {
+.mitgliedEmail,
+.codeGueltigkeit {
   display: block;
   margin-top: 2px;
   font-size: 14px;
@@ -90,7 +105,7 @@
   overflow-wrap: anywhere;
 }
 
-.code-wert {
+.codeWert {
   display: inline-block;
   padding: 3px 8px;
   border-radius: 6px;
@@ -102,13 +117,13 @@
   letter-spacing: 0.05em;
 }
 
-.code-aktionen {
+.codeAktionen {
   display: flex;
   flex-wrap: wrap;
   gap: 8px;
 }
 
-.knopf-klein {
+.knopfKlein {
   min-height: 44px;
   padding: 8px 14px;
   border: 1.5px solid var(--rahmen-input);
@@ -119,31 +134,31 @@
   font-weight: 700;
 }
 
-.knopf-klein:hover:not(:disabled) {
+.knopfKlein:hover:not(:disabled) {
   background: var(--bg-sekundaer);
 }
 
-.knopf-klein:disabled {
+.knopfKlein:disabled {
   opacity: 0.55;
   cursor: not-allowed;
 }
 
-.knopf-klein--gefahr {
+.knopfKleinGefahr {
   border-color: var(--rot-rahmen);
   color: var(--rot-text);
 }
 
-.knopf-klein--gefahr:hover:not(:disabled) {
+.knopfKleinGefahr:hover:not(:disabled) {
   background: var(--rot-flaeche);
 }
 
-.checkbox-gruppe {
+.checkboxGruppe {
   display: grid;
   gap: 10px;
   margin-bottom: 16px;
 }
 
-.checkbox-zeile {
+.checkboxZeile {
   display: flex;
   align-items: flex-start;
   gap: 12px;
@@ -155,7 +170,7 @@
   cursor: pointer;
 }
 
-.checkbox-zeile input[type='checkbox'] {
+.checkboxZeile input[type='checkbox'] {
   width: 22px;
   height: 22px;
   margin: 1px 0 0;
@@ -163,19 +178,19 @@
   flex-shrink: 0;
 }
 
-.checkbox-text strong {
+.checkboxText strong {
   display: block;
   font-size: 15px;
   color: var(--text-haupt);
 }
 
-.checkbox-text span {
+.checkboxText span {
   display: block;
   font-size: 13px;
   color: var(--text-sekundaer);
 }
 
-.code-generieren-knopf {
+.codeGenerierenKnopf {
   display: inline-flex;
   align-items: center;
   justify-content: center;
@@ -192,11 +207,16 @@
   font-weight: 700;
 }
 
-.code-generieren-knopf:hover {
+.codeGenerierenKnopf:hover:not(:disabled) {
   background: var(--primaer-hover);
 }
 
-.leer-box {
+.codeGenerierenKnopf:disabled {
+  opacity: 0.6;
+  cursor: not-allowed;
+}
+
+.leerBox {
   padding: 16px;
   border: 1.5px dashed var(--rahmen-input);
   border-radius: 12px;
@@ -205,7 +225,7 @@
   text-align: center;
 }
 
-.lokal-meldung {
+.lokalMeldung {
   margin: 12px 0 0;
   padding: 10px 12px;
   border-radius: 8px;
@@ -216,16 +236,16 @@
 }
 
 @media (min-width: 640px) {
-  .einstellungen-sektion {
+  .sektion {
     padding: 24px;
   }
 
-  .name-speichern-zeile {
+  .nameSpeichernZeile {
     flex-direction: row;
     align-items: center;
   }
 
-  .name-speichern-zeile .knopf-primaer {
+  .nameSpeichernZeile :global(.knopf-primaer) {
     width: auto;
     min-width: 160px;
   }

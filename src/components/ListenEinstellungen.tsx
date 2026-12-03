@@ -1,34 +1,32 @@
 import { useEffect, useState } from 'react';
-import type { Benutzer, CodeEinstellungen, PflegeListe } from '../types/pflege';
+import type { Benutzer, CodeEinstellungen, ListenMitglied, PflegeListe } from '../types/pflege';
 import { formatiereRestgueltigkeit, gueltigeCodesFiltern } from '../utils/codes';
 import { BestaetigungsDialog } from './BestaetigungsDialog';
 import { PlusIcon } from './Icons';
 import { ZurueckButton } from './ZurueckButton';
-import './ListenEinstellungen.css';
+import styles from './ListenEinstellungen.module.css';
 
 interface ListenEinstellungenProps {
   liste: PflegeListe;
-  alleBenutzer: Benutzer[];
   aktuellerBenutzer: Benutzer;
-  onNameSpeichern: (neuerName: string) => void;
-  onMitgliedEntfernen: (userId: string) => void;
-  onCodeEinstellungenAendern: (neu: CodeEinstellungen) => void;
-  onCodeGenerieren: () => void;
-  onCodeEntfernen: (codeId: string) => void;
+  speichert?: boolean;
+  onNameSpeichern: (neuerName: string) => Promise<void>;
+  onMitgliedEntfernen: (userId: string) => Promise<void>;
+  onCodeEinstellungenAendern: (neu: CodeEinstellungen) => Promise<void>;
+  onCodeGenerieren: () => Promise<void>;
+  onCodeEntfernen: (codeId: string) => Promise<void>;
   onZurueck: () => void;
 }
 
 /**
- * Listeneinstellungen samt Nutzer- und Zugangsverwaltung:
- * - Listenname aendern
- * - Mitglieder anzeigen (Name & E-Mail aus deren Account) und mit Bestaetigungsdialog entfernen
- * - Globale Checkboxen (Einmalcodes / 24h-Gueltigkeit) fuer alle Codes gleichzeitig
- * - Guetlige Zugangscodes samt Restlaufzeit einsehen, generieren, kopieren und entfernen
+ * Listeneinstellungen samt rollenbasierter Nutzer- und Zugangsverwaltung:
+ * - Verwaltung (admin): Listenname aendern, Mitglieder entfernen, Code-Optionen & Codes verwalten
+ * - Regulaeres Mitglied: Nur-Lesen-Ansicht und Moeglichkeit die Liste selbst zu verlassen
  */
 export function ListenEinstellungen({
   liste,
-  alleBenutzer,
   aktuellerBenutzer,
+  speichert = false,
   onNameSpeichern,
   onMitgliedEntfernen,
   onCodeEinstellungenAendern,
@@ -38,9 +36,18 @@ export function ListenEinstellungen({
 }: ListenEinstellungenProps) {
   const [listenName, setListenName] = useState(liste.name);
   const [nameMeldung, setNameMeldung] = useState('');
+  const [fehler, setFehler] = useState('');
   const [kopiertId, setKopiertId] = useState('');
-  const [entfernenKandidat, setEntfernenKandidat] = useState<Benutzer | null>(null);
+  const [entfernenKandidat, setEntfernenKandidat] = useState<ListenMitglied | null>(null);
+  const [lokalBeschaeftigt, setLokalBeschaeftigt] = useState(false);
   const [jetzt, setJetzt] = useState(() => new Date());
+
+  const aktuelleMitgliedschaft = liste.mitglieder.find(
+    (m) => m.userId === aktuellerBenutzer.id,
+  );
+  const istAdmin = aktuelleMitgliedschaft?.rolle === 'admin';
+  const anzahlAdmins = liste.mitglieder.filter((m) => m.rolle === 'admin').length;
+  const beschaeftigt = speichert || lokalBeschaeftigt;
 
   // Verbleibende Code-Gueltigkeit regelmaessig aktualisieren
   useEffect(() => {
@@ -48,13 +55,32 @@ export function ListenEinstellungen({
     return () => window.clearInterval(timer);
   }, []);
 
-  const gueltigeCodes = gueltigeCodesFiltern(liste.zugangscodes, liste.codeEinstellungen, jetzt);
+  const gueltigeCodes = gueltigeCodesFiltern(
+    liste.zugangscodes,
+    liste.codeEinstellungen,
+    jetzt,
+  );
 
-  function beiNameAbsenden(event: React.FormEvent<HTMLFormElement>) {
+  async function fuehreAktionAus(aktion: () => Promise<void>, fallbackFehler: string) {
+    setFehler('');
+    setLokalBeschaeftigt(true);
+    try {
+      await aktion();
+    } catch (err) {
+      setFehler(err instanceof Error && err.message ? err.message : fallbackFehler);
+    } finally {
+      setLokalBeschaeftigt(false);
+    }
+  }
+
+  async function beiNameAbsenden(event: React.FormEvent<HTMLFormElement>) {
     event.preventDefault();
-    if (!listenName.trim()) return;
-    onNameSpeichern(listenName.trim());
-    setNameMeldung('Listenname wurde gespeichert.');
+    if (!istAdmin || !listenName.trim()) return;
+    setNameMeldung('');
+    await fuehreAktionAus(async () => {
+      await onNameSpeichern(listenName.trim());
+      setNameMeldung('Listenname wurde gespeichert.');
+    }, 'Der Listenname konnte nicht gespeichert werden.');
   }
 
   async function codeKopieren(codeId: string, codeText: string) {
@@ -67,175 +93,275 @@ export function ListenEinstellungen({
     }
   }
 
+  const entferntSichSelbst = entfernenKandidat?.userId === aktuellerBenutzer.id;
+
   return (
-    <section className="einstellungen-seite">
+    <section className={styles.seite}>
       <h1 className="seiten-titel">Listeneinstellungen</h1>
 
-      <div className="einstellungen-stapel">
-        <section className="einstellungen-sektion" aria-labelledby="sektion-allgemein">
+      {fehler && (
+        <p className="formular-fehlerbox" role="alert" style={{ marginBottom: 18 }}>
+          {fehler}
+        </p>
+      )}
+
+      <div className={styles.stapel}>
+        <section className={styles.sektion} aria-labelledby="sektion-allgemein">
           <h2 id="sektion-allgemein">Listenname</h2>
-          <form onSubmit={beiNameAbsenden}>
-            <label className="feld-label" htmlFor="liste-name-eingabe">
-              Name der Liste
-            </label>
-            <div className="name-speichern-zeile">
-              <input
-                id="liste-name-eingabe"
-                type="text"
-                className="feld-eingabe"
-                required
-                value={listenName}
-                onChange={(event) => {
-                  setListenName(event.target.value);
-                  setNameMeldung('');
-                }}
-              />
-              <button type="submit" className="knopf-primaer">
-                Speichern
-              </button>
-            </div>
-            {nameMeldung && (
-              <p className="lokal-meldung" role="status">
-                {nameMeldung}
+          {istAdmin ? (
+            <form onSubmit={beiNameAbsenden}>
+              <label className="feld-label" htmlFor="liste-name-eingabe">
+                Name der Liste
+              </label>
+              <div className={styles.nameSpeichernZeile}>
+                <input
+                  id="liste-name-eingabe"
+                  type="text"
+                  className="feld-eingabe"
+                  required
+                  disabled={beschaeftigt}
+                  value={listenName}
+                  onChange={(event) => {
+                    setListenName(event.target.value);
+                    setNameMeldung('');
+                  }}
+                />
+                <button type="submit" className="knopf-primaer" disabled={beschaeftigt}>
+                  Speichern
+                </button>
+              </div>
+              {nameMeldung && (
+                <p className={styles.lokalMeldung} role="status">
+                  {nameMeldung}
+                </p>
+              )}
+            </form>
+          ) : (
+            <>
+              <p className={styles.nameLesend}>{liste.name}</p>
+              <p className={styles.rollenHinweis}>
+                Nur die Listenverwaltung kann den Listennamen, Mitglieder und Zugangscodes ändern.
               </p>
-            )}
-          </form>
+            </>
+          )}
         </section>
 
-        <section className="einstellungen-sektion" aria-labelledby="sektion-mitglieder">
+        <section className={styles.sektion} aria-labelledby="sektion-mitglieder">
           <h2 id="sektion-mitglieder">Nutzerverwaltung ({liste.mitglieder.length})</h2>
           <p className="sektion-erklaerung">
             Neue Mitglieder werden nicht manuell eingetragen, sondern treten per Zugangscode bei.
             Name und E-Mail-Adresse stammen automatisch aus dem jeweiligen Konto.
           </p>
 
-          <ul className="mitglieder-liste">
+          <ul className={styles.mitgliederListe}>
             {liste.mitglieder.map((mitglied) => {
-              const konto = alleBenutzer.find((b) => b.id === mitglied.userId);
-              if (!konto) return null;
               const istLetztesMitglied = liste.mitglieder.length <= 1;
-              const istEigenesKonto = konto.id === aktuellerBenutzer.id;
+              const istEigenesKonto = mitglied.userId === aktuellerBenutzer.id;
+              const istEinzigerAdminMitWeiteren =
+                mitglied.rolle === 'admin' && anzahlAdmins <= 1 && liste.mitglieder.length > 1;
+              const entfernenGesperrt = istLetztesMitglied || istEinzigerAdminMitWeiteren;
+
+              let sperrGrund: string | undefined;
+              if (istLetztesMitglied) {
+                sperrGrund = 'Das letzte Mitglied kann nicht entfernt werden.';
+              } else if (istEinzigerAdminMitWeiteren) {
+                sperrGrund =
+                  'Die einzige Verwaltungsperson kann nicht entfernt werden, solange weitere Mitglieder vorhanden sind.';
+              }
 
               return (
-                <li key={konto.id} className="mitglied-eintrag">
-                  <div className="mitglied-info">
-                    <span className="mitglied-name">
-                      <span>{konto.name}{istEigenesKonto ? ' (Du)' : ''}</span>
-                      <span className="rolle-badge">
+                <li key={mitglied.userId} className={styles.mitgliedEintrag}>
+                  <div className={styles.mitgliedInfo}>
+                    <span className={styles.mitgliedName}>
+                      <span>
+                        {mitglied.name}
+                        {istEigenesKonto ? ' (Du)' : ''}
+                      </span>
+                      <span className={styles.rolleBadge}>
                         {mitglied.rolle === 'admin' ? 'Verwaltung' : 'Mitglied'}
                       </span>
                     </span>
-                    <span className="mitglied-email">{konto.email}</span>
+                    <span className={styles.mitgliedEmail}>{mitglied.email}</span>
                   </div>
-                  <button
-                    type="button"
-                    className="knopf-klein knopf-klein--gefahr"
-                    disabled={istLetztesMitglied}
-                    title={istLetztesMitglied ? 'Das letzte Mitglied kann nicht entfernt werden' : undefined}
-                    onClick={() => setEntfernenKandidat(konto)}
-                  >
-                    Entfernen
-                  </button>
+
+                  {istAdmin ? (
+                    <button
+                      type="button"
+                      className={`${styles.knopfKlein} ${styles.knopfKleinGefahr}`}
+                      disabled={beschaeftigt || entfernenGesperrt}
+                      title={sperrGrund}
+                      onClick={() => setEntfernenKandidat(mitglied)}
+                    >
+                      {istEigenesKonto ? 'Liste verlassen' : 'Entfernen'}
+                    </button>
+                  ) : (
+                    istEigenesKonto && (
+                      <button
+                        type="button"
+                        className={`${styles.knopfKlein} ${styles.knopfKleinGefahr}`}
+                        disabled={beschaeftigt || istLetztesMitglied}
+                        title={
+                          istLetztesMitglied
+                            ? 'Das letzte Mitglied kann die Liste nicht verlassen.'
+                            : undefined
+                        }
+                        onClick={() => setEntfernenKandidat(mitglied)}
+                      >
+                        Liste verlassen
+                      </button>
+                    )
+                  )}
                 </li>
               );
             })}
           </ul>
         </section>
 
-        <section className="einstellungen-sektion" aria-labelledby="sektion-codes">
+        <section className={styles.sektion} aria-labelledby="sektion-codes">
           <h2 id="sektion-codes">Zugangscodes verwalten</h2>
-          <p className="sektion-erklaerung">
-            Diese Einstellungen gelten gleichzeitig für alle bestehenden und neuen Codes dieser Liste.
-          </p>
 
-          <div className="checkbox-gruppe">
-            <label className="checkbox-zeile">
-              <input
-                type="checkbox"
-                checked={liste.codeEinstellungen.einmalig}
-                onChange={(event) =>
-                  onCodeEinstellungenAendern({
-                    ...liste.codeEinstellungen,
-                    einmalig: event.target.checked,
-                  })
-                }
-              />
-              <span className="checkbox-text">
-                <strong>Einmalcodes aktivieren</strong>
-                <span>Codes werden nach einmaliger Nutzung automatisch direkt ungültig.</span>
-              </span>
-            </label>
+          {istAdmin ? (
+            <>
+              <p className="sektion-erklaerung">
+                Diese Einstellungen gelten gleichzeitig für alle bestehenden und neuen Codes dieser
+                Liste.
+              </p>
 
-            <label className="checkbox-zeile">
-              <input
-                type="checkbox"
-                checked={liste.codeEinstellungen.begrenztAuf24h}
-                onChange={(event) =>
-                  onCodeEinstellungenAendern({
-                    ...liste.codeEinstellungen,
-                    begrenztAuf24h: event.target.checked,
-                  })
-                }
-              />
-              <span className="checkbox-text">
-                <strong>Gültigkeit auf 24 Stunden begrenzen</strong>
-                <span>Codes laufen 24 Stunden nach Erstellung automatisch ab.</span>
-              </span>
-            </label>
-          </div>
+              <div className={styles.checkboxGruppe}>
+                <label className={styles.checkboxZeile}>
+                  <input
+                    type="checkbox"
+                    disabled={beschaeftigt}
+                    checked={liste.codeEinstellungen.einmalig}
+                    onChange={(event) => {
+                      const neuerWert = event.target.checked;
+                      void fuehreAktionAus(
+                        () =>
+                          onCodeEinstellungenAendern({
+                            ...liste.codeEinstellungen,
+                            einmalig: neuerWert,
+                          }),
+                        'Code-Einstellungen konnten nicht gespeichert werden.',
+                      );
+                    }}
+                  />
+                  <span className={styles.checkboxText}>
+                    <strong>Einmalcodes aktivieren</strong>
+                    <span>Codes werden nach einmaliger Nutzung automatisch direkt ungültig.</span>
+                  </span>
+                </label>
 
-          <button type="button" className="code-generieren-knopf" onClick={onCodeGenerieren}>
-            <PlusIcon size={18} />
-            <span>Neuen Zugangscode generieren</span>
-          </button>
+                <label className={styles.checkboxZeile}>
+                  <input
+                    type="checkbox"
+                    disabled={beschaeftigt}
+                    checked={liste.codeEinstellungen.begrenztAuf24h}
+                    onChange={(event) => {
+                      const neuerWert = event.target.checked;
+                      void fuehreAktionAus(
+                        () =>
+                          onCodeEinstellungenAendern({
+                            ...liste.codeEinstellungen,
+                            begrenztAuf24h: neuerWert,
+                          }),
+                        'Code-Einstellungen konnten nicht gespeichert werden.',
+                      );
+                    }}
+                  />
+                  <span className={styles.checkboxText}>
+                    <strong>Gültigkeit auf 24 Stunden begrenzen</strong>
+                    <span>Codes laufen 24 Stunden nach Erstellung automatisch ab.</span>
+                  </span>
+                </label>
+              </div>
 
-          {gueltigeCodes.length > 0 ? (
-            <ul className="codes-liste" aria-label="Aktuell gültige Zugangscodes">
-              {gueltigeCodes.map((eintrag) => (
-                <li key={eintrag.id} className="code-eintrag">
-                  <div className="code-info">
-                    <span className="code-wert">{eintrag.code}</span>
-                    <span className="code-gueltigkeit">
-                      {formatiereRestgueltigkeit(eintrag, liste.codeEinstellungen, jetzt)} (erstellt von {eintrag.erstelltVonName})
-                    </span>
-                  </div>
-                  <div className="code-aktionen">
-                    <button
-                      type="button"
-                      className="knopf-klein"
-                      onClick={() => codeKopieren(eintrag.id, eintrag.code)}
-                    >
-                      {kopiertId === eintrag.id ? 'Kopiert!' : 'Kopieren'}
-                    </button>
-                    <button
-                      type="button"
-                      className="knopf-klein knopf-klein--gefahr"
-                      aria-label={`Zugangscode ${eintrag.code} entfernen`}
-                      onClick={() => onCodeEntfernen(eintrag.id)}
-                    >
-                      Entfernen
-                    </button>
-                  </div>
-                </li>
-              ))}
-            </ul>
+              <button
+                type="button"
+                className={styles.codeGenerierenKnopf}
+                disabled={beschaeftigt}
+                onClick={() => {
+                  void fuehreAktionAus(
+                    () => onCodeGenerieren(),
+                    'Zugangscode konnte nicht generiert werden.',
+                  );
+                }}
+              >
+                <PlusIcon size={18} />
+                <span>Neuen Zugangscode generieren</span>
+              </button>
+
+              {gueltigeCodes.length > 0 ? (
+                <ul className={styles.codesListe} aria-label="Aktuell gültige Zugangscodes">
+                  {gueltigeCodes.map((eintrag) => (
+                    <li key={eintrag.id} className={styles.codeEintrag}>
+                      <div className={styles.codeInfo}>
+                        <span className={styles.codeWert}>{eintrag.code}</span>
+                        <span className={styles.codeGueltigkeit}>
+                          {formatiereRestgueltigkeit(eintrag, liste.codeEinstellungen, jetzt)}{' '}
+                          (erstellt von {eintrag.erstelltVonName})
+                        </span>
+                      </div>
+                      <div className={styles.codeAktionen}>
+                        <button
+                          type="button"
+                          className={styles.knopfKlein}
+                          onClick={() => {
+                            void codeKopieren(eintrag.id, eintrag.code);
+                          }}
+                        >
+                          {kopiertId === eintrag.id ? 'Kopiert!' : 'Kopieren'}
+                        </button>
+                        <button
+                          type="button"
+                          className={`${styles.knopfKlein} ${styles.knopfKleinGefahr}`}
+                          disabled={beschaeftigt}
+                          aria-label={`Zugangscode ${eintrag.code} entfernen`}
+                          onClick={() => {
+                            void fuehreAktionAus(
+                              () => onCodeEntfernen(eintrag.id),
+                              'Zugangscode konnte nicht entfernt werden.',
+                            );
+                          }}
+                        >
+                          Entfernen
+                        </button>
+                      </div>
+                    </li>
+                  ))}
+                </ul>
+              ) : (
+                <div className={styles.leerBox}>
+                  Aktuell sind keine gültigen Zugangscodes für diese Liste vorhanden.
+                </div>
+              )}
+            </>
           ) : (
-            <div className="leer-box">
-              Aktuell sind keine gültigen Zugangscodes für diese Liste vorhanden.
-            </div>
+            <p className={styles.rollenHinweis}>
+              Nur die Listenverwaltung darf Zugangscodes einsehen und verwalten.
+            </p>
           )}
         </section>
       </div>
 
       {entfernenKandidat && (
         <BestaetigungsDialog
-          titel="Nutzer wirklich entfernen?"
-          beschreibung={`Möchtest du "${entfernenKandidat.name}" (${entfernenKandidat.email}) wirklich aus der Liste "${liste.name}" entfernen?`}
-          bestaetigenText="Ja, entfernen"
+          titel={entferntSichSelbst ? 'Liste wirklich verlassen?' : 'Nutzer wirklich entfernen?'}
+          beschreibung={
+            entferntSichSelbst
+              ? `Möchtest du die Liste "${liste.name}" wirklich verlassen? Du benötigst danach einen neuen Zugangscode, um wieder beizutreten.`
+              : `Möchtest du "${entfernenKandidat.name}" (${entfernenKandidat.email}) wirklich aus der Liste "${liste.name}" entfernen?`
+          }
+          bestaetigenText={entferntSichSelbst ? 'Ja, verlassen' : 'Ja, entfernen'}
+          disabled={beschaeftigt}
           onBestaetigen={() => {
-            const id = entfernenKandidat.id;
+            const id = entfernenKandidat.userId;
             setEntfernenKandidat(null);
-            onMitgliedEntfernen(id);
+            void fuehreAktionAus(
+              () => onMitgliedEntfernen(id),
+              entferntSichSelbst
+                ? 'Die Liste konnte nicht verlassen werden.'
+                : 'Das Mitglied konnte nicht entfernt werden.',
+            );
           }}
           onAbbrechen={() => setEntfernenKandidat(null)}
         />

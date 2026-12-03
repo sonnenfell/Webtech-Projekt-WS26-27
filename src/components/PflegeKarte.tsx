@@ -7,11 +7,12 @@ import {
 } from '../utils/intervall';
 import { ErledigtButton } from './ErledigtButton';
 import { BlattIcon, HakenIcon, PfoteIcon, WarnungIcon } from './Icons';
-import './PflegeKarte.css';
+import styles from './PflegeKarte.module.css';
 
 interface PflegeKarteProps {
   eintrag: PflegeEintrag;
-  istAngemeldet: boolean;
+  jetzt: Date;
+  speichert?: boolean;
   onErledigt: (eintragId: string) => void;
 }
 
@@ -19,69 +20,75 @@ interface PflegeKarteProps {
  * Einzelne Aufgabenkarte in der Listenuebersicht (Desktop & Mobil).
  * Links oeffnet der Karteninhalt die Detailansicht, rechts liegt der Fortschrittsbutton.
  */
-export function PflegeKarte({ eintrag, istAngemeldet, onErledigt }: PflegeKarteProps) {
-  const jetzt = new Date();
+export function PflegeKarte({
+  eintrag,
+  jetzt,
+  speichert = false,
+  onErledigt,
+}: PflegeKarteProps) {
   const status = berechneAufgabenStatus(eintrag, jetzt);
   const zuletztText = formatiereVergangen(eintrag.zuletztErledigtAm, jetzt);
   const naechsterText = formatiereNaechstenTermin(status, jetzt);
   const kategorieName = eintrag.kategorie === 'haustier' ? 'Haustier' : 'Pflanze';
+  const kategorieKlasse =
+    eintrag.kategorie === 'haustier'
+      ? 'kategorie-badge kategorie-badge--haustier'
+      : 'kategorie-badge kategorie-badge--pflanze';
 
+  const istGruen = status.typ === 'im_plan' || status.typ === 'bald_faellig';
   const statusKlasse =
     status.typ === 'ueberfaellig'
-      ? 'rot'
+      ? styles.statusRot
       : status.typ === 'faellig'
-        ? 'gelb'
-        : 'gruen';
+        ? styles.statusGelb
+        : styles.statusGruen;
 
   const naechsterKlasse =
     status.typ === 'ueberfaellig'
-      ? ' pflege-karte-naechster--rot'
+      ? ` ${styles.naechsterRot}`
       : status.typ === 'faellig' || (status.typ === 'bald_faellig' && status.gelbAnteil > 0.3)
-        ? ' pflege-karte-naechster--gelb'
+        ? ` ${styles.naechsterGelb}`
         : '';
 
   return (
     <article
-      className={`pflege-karte${status.typ === 'ueberfaellig' ? ' pflege-karte--ueberfaellig' : ''}`}
+      className={`${styles.karte}${status.typ === 'ueberfaellig' ? ` ${styles.karteUeberfaellig}` : ''}`}
     >
-      <a href={`#/eintraege/${encodeURIComponent(eintrag.id)}`} className="pflege-karte-link">
-        <div className="pflege-karte-kopf">
-          <h2 className="pflege-karte-titel">{eintrag.name}</h2>
-          <span className="kategorie-badge">
+      <a href={`#/eintraege/${encodeURIComponent(eintrag.id)}`} className={styles.link}>
+        <div className={styles.kopf}>
+          <h2 className={styles.titel}>{eintrag.name}</h2>
+          <span className={kategorieKlasse}>
             {eintrag.kategorie === 'haustier' ? <PfoteIcon size={14} /> : <BlattIcon size={14} />}
             <span>{kategorieName}</span>
           </span>
         </div>
 
-        <p className="pflege-karte-zeile">
+        <p className={styles.zeile}>
           <strong>Standort:</strong> {eintrag.standort}
         </p>
-        <p className="pflege-karte-zeile">
+        <p className={styles.zeile}>
           <strong>Aufgabe:</strong> {eintrag.aufgabe}
         </p>
-        <p className="pflege-karte-zeile">
+        <p className={styles.zeile}>
           <strong>Intervall:</strong> {formatiereIntervallKurz(eintrag.intervall)}
         </p>
 
-        <p className={`pflege-karte-status pflege-karte-status--${statusKlasse}`}>
-          {statusKlasse === 'gruen' ? <HakenIcon size={16} /> : <WarnungIcon size={16} />}
+        <p className={`${styles.status} ${statusKlasse}`}>
+          {istGruen ? <HakenIcon size={16} /> : <WarnungIcon size={16} />}
           <span>
             Zuletzt: {zuletztText} ({eintrag.zuletztErledigtVon})
           </span>
         </p>
 
-        {istAngemeldet && (
-          <p className={`pflege-karte-naechster${naechsterKlasse}`}>{naechsterText}</p>
-        )}
+        <p className={`${styles.naechster}${naechsterKlasse}`}>{naechsterText}</p>
       </a>
 
-      {istAngemeldet && (
-        <ErledigtButton
-          eintragName={eintrag.name}
-          status={status}
-          onKlick={() => onErledigt(eintrag.id)}
-        />
-      )}
+      <ErledigtButton
+        eintragName={eintrag.name}
+        status={status}
+        disabled={speichert}
+        onKlick={() => onErledigt(eintrag.id)}
+      />
     </article>
   );
 }

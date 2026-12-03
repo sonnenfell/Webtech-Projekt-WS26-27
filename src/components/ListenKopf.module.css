@@ -6,13 +6,13 @@
   margin-bottom: 14px;
 }
 
-.listenkopf-titel-wrap {
+.titelWrap {
   position: relative;
   min-width: 0;
   flex: 1;
 }
 
-.listenkopf-ueberschrift {
+.ueberschrift {
   margin: 0;
   font-size: clamp(20px, 2.5vw, 26px);
   line-height: 1.25;
@@ -20,7 +20,7 @@
   overflow-wrap: anywhere;
 }
 
-.listenkopf-dropdown-knopf {
+.dropdownKnopf {
   display: inline-flex;
   align-items: center;
   gap: 8px;
@@ -37,18 +37,18 @@
   text-align: left;
 }
 
-.listenkopf-dropdown-knopf:hover {
+.dropdownKnopf:hover {
   background: var(--bg-sekundaer);
   border-color: var(--rahmen);
 }
 
-.listenkopf-dropdown-knopf span {
+.dropdownKnopf span {
   overflow: hidden;
   text-overflow: ellipsis;
   white-space: nowrap;
 }
 
-.listenkopf-dropdown-liste {
+.dropdownListe {
   position: absolute;
   left: 0;
   top: calc(100% + 6px);
@@ -62,7 +62,7 @@
   box-shadow: 0 10px 24px rgb(20 34 18 / 16%);
 }
 
-.listenkopf-dropdown-option {
+.dropdownOption {
   display: flex;
   align-items: center;
   justify-content: space-between;
@@ -79,17 +79,17 @@
   text-align: left;
 }
 
-.listenkopf-dropdown-option:hover {
+.dropdownOption:hover {
   background: var(--bg-sekundaer);
 }
 
-.listenkopf-dropdown-option--aktiv {
+.dropdownOptionAktiv {
   background: var(--gruen-flaeche);
   color: var(--gruen-text);
   font-weight: 700;
 }
 
-.listenkopf-einstellungen {
+.einstellungen {
   display: inline-flex;
   align-items: center;
   gap: 6px;
@@ -104,16 +104,16 @@
   flex-shrink: 0;
 }
 
-.listenkopf-einstellungen:hover {
+.einstellungen:hover {
   background: var(--bg-sekundaer);
 }
 
 @media (max-width: 420px) {
-  .listenkopf-einstellungen span {
+  .einstellungen span {
     display: none;
   }
 
-  .listenkopf-einstellungen {
+  .einstellungen {
     min-width: 44px;
     justify-content: center;
     padding: 8px;

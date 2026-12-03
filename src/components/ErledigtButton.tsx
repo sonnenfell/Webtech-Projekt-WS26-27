@@ -1,15 +1,23 @@
-import type { AufgabenStatus } from '../types/pflege';
+import type { AufgabenStatus, AufgabenStatusTyp } from '../types/pflege';
 import { HakenIcon } from './Icons';
-import './ErledigtButton.css';
+import styles from './ErledigtButton.module.css';
 
 interface ErledigtButtonProps {
   eintragName: string;
   status: AufgabenStatus;
+  disabled?: boolean;
   onKlick: () => void;
 }
 
 const RADIUS = 23;
 const UMFANG = 2 * Math.PI * RADIUS;
+
+const STATUS_KLASSEN: Record<AufgabenStatusTyp, string> = {
+  im_plan: styles.imPlan,
+  bald_faellig: styles.baldFaellig,
+  faellig: styles.faellig,
+  ueberfaellig: styles.ueberfaellig,
+};
 
 /**
  * Runder Fortschrittsbutton an jedem Listeneintrag:
@@ -18,7 +26,12 @@ const UMFANG = 2 * Math.PI * RADIUS;
  * - faellig: Button selbst wird gelb
  * - > 15% des Intervalls ueberfaellig: Button wird rot
  */
-export function ErledigtButton({ eintragName, status, onKlick }: ErledigtButtonProps) {
+export function ErledigtButton({
+  eintragName,
+  status,
+  disabled = false,
+  onKlick,
+}: ErledigtButtonProps) {
   const istVollFarbe = status.typ === 'faellig' || status.typ === 'ueberfaellig';
   const gelbLaenge = status.gelbAnteil * UMFANG;
   const labelText =
@@ -36,15 +49,16 @@ export function ErledigtButton({ eintragName, status, onKlick }: ErledigtButtonP
   return (
     <button
       type="button"
-      className={`erledigt-knopf erledigt-knopf--${status.typ}`}
+      className={`${styles.knopf} ${STATUS_KLASSEN[status.typ]}`}
+      disabled={disabled}
       onClick={(event) => {
         event.stopPropagation();
         onKlick();
       }}
       aria-label={`${labelText}, ${eintragName} als erledigt markieren`}
     >
-      <span className="erledigt-ring-wrap" aria-hidden="true">
-        <svg className="erledigt-svg" viewBox="0 0 54 54">
+      <span className={styles.ringWrap} aria-hidden="true">
+        <svg className={styles.svg} viewBox="0 0 54 54">
           <circle
             cx="27"
             cy="27"
@@ -73,11 +87,11 @@ export function ErledigtButton({ eintragName, status, onKlick }: ErledigtButtonP
             />
           )}
         </svg>
-        <span className="erledigt-haken">
+        <span className={styles.haken}>
           <HakenIcon size={22} />
         </span>
       </span>
-      <span className="erledigt-label">{labelText}</span>
+      <span className={styles.label}>{labelText}</span>
     </button>
   );
 }

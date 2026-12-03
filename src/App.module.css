@@ -1,0 +1,184 @@
+.schale {
+  min-height: 100dvh;
+  display: flex;
+  flex-direction: column;
+}
+
+.hauptbereich {
+  flex: 1;
+  width: 100%;
+  max-width: 1120px;
+  margin: 0 auto;
+  padding: 18px 16px 32px;
+}
+
+.statusmeldung {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: space-between;
+  gap: 10px;
+  margin: 0 0 16px;
+  padding: 12px 14px;
+  border: 1.5px solid var(--primaer);
+  border-radius: 12px;
+  background: var(--gruen-flaeche);
+  color: var(--gruen-text);
+  font-weight: 700;
+}
+
+.rueckgaengigKnopf {
+  min-height: 36px;
+  padding: 6px 12px;
+  border: 1.5px solid var(--primaer);
+  border-radius: 8px;
+  background: var(--bg-karte);
+  color: var(--gruen-text);
+  font-size: 14px;
+  font-weight: 700;
+}
+
+.rueckgaengigKnopf:hover:not(:disabled) {
+  background: var(--bg-sekundaer);
+}
+
+.rueckgaengigKnopf:disabled {
+  opacity: 0.6;
+  cursor: not-allowed;
+}
+
+.aktionsFehler {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: space-between;
+  gap: 10px;
+  margin: 0 0 16px;
+  padding: 12px 14px;
+  border: 1.5px solid var(--rot-knopf);
+  border-radius: 12px;
+  background: var(--rot-flaeche);
+  color: var(--rot-text);
+  font-weight: 700;
+}
+
+.fehlerSchliessen {
+  min-height: 36px;
+  padding: 6px 12px;
+  border: 1.5px solid var(--rot-rahmen);
+  border-radius: 8px;
+  background: var(--bg-karte);
+  color: var(--rot-text);
+  font-size: 14px;
+  font-weight: 700;
+}
+
+.fehlerSchliessen:hover {
+  background: #fee2e2;
+}
+
+.ladeKarte,
+.fehlerKarte,
+.ohneListenKarte {
+  max-width: 540px;
+  margin: 24px auto;
+  padding: 28px 24px;
+  border: 1.5px solid var(--rahmen);
+  border-radius: 16px;
+  background: var(--bg-karte);
+  box-shadow: var(--schatten-karte);
+  text-align: center;
+}
+
+.ladeKarte {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  gap: 14px;
+  color: var(--text-sekundaer);
+  font-weight: 700;
+}
+
+.spinner {
+  width: 38px;
+  height: 38px;
+  border: 4px solid var(--bg-sekundaer);
+  border-top-color: var(--primaer);
+  border-radius: 50%;
+  animation: drehen 850ms linear infinite;
+}
+
+@keyframes drehen {
+  to {
+    transform: rotate(360deg);
+  }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .spinner {
+    animation: none;
+    border-color: var(--primaer);
+  }
+}
+
+.fehlerKarte {
+  border-color: var(--rot-rahmen);
+}
+
+.fehlerKarte h1 {
+  margin: 0 0 8px;
+  font-size: 22px;
+  color: var(--rot-text);
+}
+
+.fehlerKarte p {
+  margin: 0 0 20px;
+  color: var(--text-sekundaer);
+}
+
+.ohneListenKarte h1 {
+  margin: 0 0 8px;
+  font-size: 24px;
+}
+
+.ohneListenKarte p {
+  margin: 0 0 18px;
+  color: var(--text-sekundaer);
+}
+
+.ohneListenAktionen {
+  display: grid;
+  gap: 10px;
+}
+
+.footer {
+  border-top: 1px solid var(--rahmen);
+  background: var(--bg-karte);
+  padding: 14px 16px;
+}
+
+.footerInnen {
+  max-width: 1120px;
+  margin: 0 auto;
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: center;
+  gap: 10px;
+  font-size: 13px;
+  color: var(--text-sekundaer);
+}
+
+.footer p {
+  margin: 0;
+}
+
+@media (min-width: 720px) {
+  .hauptbereich {
+    padding: 24px 28px 40px;
+  }
+
+  .footer {
+    padding: 14px 28px;
+  }
+}

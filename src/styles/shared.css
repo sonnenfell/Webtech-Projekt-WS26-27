@@ -1,0 +1,147 @@
+/* Gemeinsam genutzte Basis-, Formular-, Button- und Badge-Klassen */
+
+.formular-seite {
+  max-width: 660px;
+  margin: 0 auto;
+}
+
+.seiten-titel {
+  margin: 0 0 18px;
+  font-size: clamp(24px, 3vw, 32px);
+  line-height: 1.2;
+  color: var(--text-haupt);
+}
+
+.formular-karte {
+  padding: 20px;
+  border: 1.5px solid var(--rahmen);
+  border-radius: var(--radius-karte);
+  background: var(--bg-karte);
+  box-shadow: var(--schatten-karte);
+}
+
+.feld-gruppe {
+  margin-bottom: 18px;
+}
+
+.feld-gruppe:last-of-type {
+  margin-bottom: 0;
+}
+
+.feld-label {
+  display: block;
+  margin-bottom: 6px;
+  font-size: 15px;
+  font-weight: 700;
+  color: var(--text-sekundaer);
+}
+
+.feld-eingabe,
+.feld-auswahl {
+  width: 100%;
+  min-height: 48px;
+  padding: 10px 14px;
+  border: 1.5px solid var(--rahmen-input);
+  border-radius: 10px;
+  background: var(--bg-karte);
+  color: var(--text-haupt);
+  font-size: 16px;
+}
+
+.feld-eingabe--fehler {
+  border-color: var(--rot-knopf);
+}
+
+.formular-fehlerbox {
+  margin: 16px 0 0;
+  padding: 12px 14px;
+  border: 1.5px solid var(--rot-knopf);
+  border-radius: 10px;
+  background: var(--rot-flaeche);
+  color: var(--rot-text);
+  font-weight: 600;
+}
+
+.formular-aktionen {
+  display: flex;
+  flex-direction: column;
+  gap: 10px;
+  margin-top: 22px;
+}
+
+.knopf-primaer {
+  width: 100%;
+  min-height: 52px;
+  padding: 12px 18px;
+  border: 0;
+  border-radius: var(--radius-knopf);
+  background: var(--primaer);
+  color: #ffffff;
+  font-size: 17px;
+  font-weight: 700;
+}
+
+.knopf-primaer:hover:not(:disabled) {
+  background: var(--primaer-hover);
+}
+
+.knopf-primaer:disabled,
+.knopf-sekundaer:disabled {
+  opacity: 0.6;
+  cursor: not-allowed;
+}
+
+.knopf-sekundaer {
+  width: 100%;
+  min-height: 50px;
+  padding: 12px 18px;
+  border: 1.5px solid var(--rahmen);
+  border-radius: var(--radius-knopf);
+  background: var(--bg-sekundaer);
+  color: var(--text-haupt);
+  font-size: 16px;
+  font-weight: 700;
+}
+
+.knopf-sekundaer:hover:not(:disabled) {
+  background: var(--bg-sekundaer-hover);
+}
+
+.sektion-erklaerung {
+  margin: 0 0 16px;
+  font-size: 14px;
+  color: var(--text-sekundaer);
+  line-height: 1.5;
+}
+
+.kategorie-badge {
+  display: inline-flex;
+  align-items: center;
+  gap: 5px;
+  padding: 3px 9px;
+  border-radius: 999px;
+  background: var(--gruen-flaeche);
+  color: var(--gruen-text);
+  font-size: 13px;
+  font-weight: 700;
+}
+
+.kategorie-badge--haustier {
+  background: #edf4eb;
+  color: var(--gruen-text);
+}
+
+.kategorie-badge--pflanze {
+  background: var(--gruen-flaeche);
+  color: var(--gruen-text);
+}
+
+@media (min-width: 640px) {
+  .formular-karte {
+    padding: 26px;
+  }
+
+  .formular-aktionen {
+    flex-direction: row;
+  }
+}

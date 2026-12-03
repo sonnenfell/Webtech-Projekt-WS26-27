@@ -6,43 +6,77 @@ import {
   formatiereIntervallKurz,
 } from '../utils/intervall';
 import { ChevronUntenIcon, PlusIcon } from './Icons';
-import './IntervallAuswahl.css';
+import styles from './IntervallAuswahl.module.css';
 
 interface IntervallAuswahlProps {
   labelId?: string;
   wert: IntervallConfig;
+  disabled?: boolean;
   onChange: (neu: IntervallConfig) => void;
 }
 
+interface UhrzeitZeile {
+  id: string;
+  wert: string;
+}
+
 const MAX_UHRZEITEN = 5;
+let naechsteZeilenNummer = 1;
+
+function neueZeilenId(): string {
+  const id = `uhrzeit-${naechsteZeilenNummer}`;
+  naechsteZeilenNummer += 1;
+  return id;
+}
+
+function initialisiereZeilen(uhrzeiten: string[]): UhrzeitZeile[] {
+  const basis = uhrzeiten.length > 0 ? uhrzeiten : ['09:00'];
+  return basis.map((zeit) => ({ id: neueZeilenId(), wert: zeit }));
+}
 
 /**
  * Ausklappbares Intervall-Feld:
- * - Liste von 1 bis 5 Uhrzeiten (standardmaessig 1 Eintrag) + Button am Listenende
+ * - Liste von 1 bis 5 Uhrzeiten (mit stabilen Zeilen-IDs gegen State-Spruenge beim Entfernen)
  * - Dropdown mit "Taeglich", "Woechentlich" und "Benutzerdefiniert"
  * - Bei "Benutzerdefiniert" erscheinen 7 Wochentags-Buttons (Mo..So), standardmaessig alle aktiv
  */
-export function IntervallAuswahl({ labelId, wert, onChange }: IntervallAuswahlProps) {
+export function IntervallAuswahl({
+  labelId,
+  wert,
+  disabled = false,
+  onChange,
+}: IntervallAuswahlProps) {
   const [offen, setOffen] = useState(false);
   const [tagHinweis, setTagHinweis] = useState('');
+  const [zeilen, setZeilen] = useState<UhrzeitZeile[]>(() =>
+    initialisiereZeilen(wert.uhrzeiten),
+  );
 
-  function uhrzeitAendern(index: number, neueZeit: string) {
-    const aktualisiert = wert.uhrzeiten.map((z, i) => (i === index ? neueZeit : z));
-    onChange({ ...wert, uhrzeiten: aktualisiert });
+  function uhrzeitAendern(zeilenId: string, neueZeit: string) {
+    const aktualisiert = zeilen.map((z) =>
+      z.id === zeilenId ? { ...z, wert: neueZeit } : z,
+    );
+    setZeilen(aktualisiert);
+    onChange({ ...wert, uhrzeiten: aktualisiert.map((z) => z.wert) });
   }
 
   function uhrzeitHinzufuegen() {
-    if (wert.uhrzeiten.length >= MAX_UHRZEITEN) return;
+    if (zeilen.length >= MAX_UHRZEITEN) return;
+    const vorhandene = zeilen.map((z) => z.wert);
     const vorschlaege = ['08:00', '12:00', '18:00', '20:00', '22:00'];
-    const naechste = vorschlaege.find((v) => !wert.uhrzeiten.includes(v)) ?? '18:00';
-    onChange({ ...wert, uhrzeiten: [...wert.uhrzeiten, naechste] });
+    const naechste = vorschlaege.find((v) => !vorhandene.includes(v)) ?? '18:00';
+    const aktualisiert = [...zeilen, { id: neueZeilenId(), wert: naechste }];
+    setZeilen(aktualisiert);
+    onChange({ ...wert, uhrzeiten: aktualisiert.map((z) => z.wert) });
   }
 
-  function uhrzeitEntfernen(index: number) {
-    if (wert.uhrzeiten.length <= 1) return;
+  function uhrzeitEntfernen(zeilenId: string) {
+    if (zeilen.length <= 1) return;
+    const aktualisiert = zeilen.filter((z) => z.id !== zeilenId);
+    setZeilen(aktualisiert);
     onChange({
       ...wert,
-      uhrzeiten: wert.uhrzeiten.filter((_, i) => i !== index),
+      uhrzeiten: aktualisiert.map((z) => z.wert),
     });
   }
 
@@ -79,44 +113,47 @@ export function IntervallAuswahl({ labelId, wert, onChange }: IntervallAuswahlPr
   }
 
   return (
-    <div className="intervall-feld">
+    <div className={styles.feld}>
       <button
         id="intervall-ausklappen"
         type="button"
-        className="intervall-ausloeser"
+        className={styles.ausloeser}
+        disabled={disabled}
         aria-labelledby={labelId ? `${labelId} intervall-ausklappen-text` : undefined}
         aria-expanded={offen}
         aria-controls="intervall-untermenue"
         onClick={() => setOffen((vorher) => !vorher)}
       >
-        <span id="intervall-ausklappen-text" className="intervall-ausloeser-text">
+        <span id="intervall-ausklappen-text" className={styles.ausloeserText}>
           {formatiereIntervallKurz(wert)}
         </span>
-        <span className={`intervall-chevron${offen ? ' intervall-chevron--offen' : ''}`}>
+        <span className={`${styles.chevron}${offen ? ` ${styles.chevronOffen}` : ''}`}>
           <ChevronUntenIcon size={18} />
         </span>
       </button>
 
       {offen && (
-        <div id="intervall-untermenue" className="intervall-untermenue">
-          <p className="intervall-untertitel">Uhrzeiten (maximal 5)</p>
-          <div className="uhrzeiten-liste">
-            {wert.uhrzeiten.map((zeit, index) => (
-              <div key={index} className="uhrzeit-zeile">
+        <div id="intervall-untermenue" className={styles.untermenue}>
+          <p className={styles.untertitel}>Uhrzeiten (maximal 5)</p>
+          <div className={styles.uhrzeitenListe}>
+            {zeilen.map((zeile, index) => (
+              <div key={zeile.id} className={styles.uhrzeitZeile}>
                 <input
                   type="time"
-                  className="uhrzeit-eingabe"
-                  value={zeit}
+                  className={styles.uhrzeitEingabe}
+                  value={zeile.wert}
                   required
+                  disabled={disabled}
                   aria-label={`Uhrzeit ${index + 1}`}
-                  onChange={(event) => uhrzeitAendern(index, event.target.value)}
+                  onChange={(event) => uhrzeitAendern(zeile.id, event.target.value)}
                 />
-                {wert.uhrzeiten.length > 1 && (
+                {zeilen.length > 1 && (
                   <button
                     type="button"
-                    className="uhrzeit-entfernen"
-                    aria-label={`Uhrzeit ${index + 1} (${zeit} Uhr) entfernen`}
-                    onClick={() => uhrzeitEntfernen(index)}
+                    className={styles.uhrzeitEntfernen}
+                    disabled={disabled}
+                    aria-label={`Uhrzeit ${index + 1} (${zeile.wert} Uhr) entfernen`}
+                    onClick={() => uhrzeitEntfernen(zeile.id)}
                   >
                     Entfernen
                   </button>
@@ -127,24 +164,25 @@ export function IntervallAuswahl({ labelId, wert, onChange }: IntervallAuswahlPr
 
           <button
             type="button"
-            className="uhrzeit-hinzufuegen"
+            className={styles.uhrzeitHinzufuegen}
             onClick={uhrzeitHinzufuegen}
-            disabled={wert.uhrzeiten.length >= MAX_UHRZEITEN}
+            disabled={disabled || zeilen.length >= MAX_UHRZEITEN}
           >
             <PlusIcon size={16} />
             <span>
-              {wert.uhrzeiten.length >= MAX_UHRZEITEN
+              {zeilen.length >= MAX_UHRZEITEN
                 ? 'Maximal 5 Uhrzeiten erreicht'
                 : 'Uhrzeit hinzufügen'}
             </span>
           </button>
 
-          <div className="intervall-typ-bereich">
+          <div className={styles.typBereich}>
             <label htmlFor="intervall-haeufigkeit">Wiederholung</label>
             <select
               id="intervall-haeufigkeit"
-              className="intervall-select"
+              className={styles.select}
               value={wert.typ}
+              disabled={disabled}
               onChange={(event) => typAendern(event.target.value as IntervallTyp)}
             >
               <option value="taeglich">Täglich</option>
@@ -153,17 +191,18 @@ export function IntervallAuswahl({ labelId, wert, onChange }: IntervallAuswahlPr
             </select>
 
             {wert.typ === 'benutzerdefiniert' && (
-              <fieldset className="wochentage-fieldset">
+              <fieldset className={styles.wochentageFieldset}>
                 <legend>Aktive Wochentage</legend>
-                <div className="wochentage-leiste">
+                <div className={styles.wochentageLeiste}>
                   {WOCHENTAGE_KURZ.map((kuerzel, tagIndex) => {
                     const aktiv = wert.wochentage.includes(tagIndex);
                     return (
                       <button
                         key={kuerzel}
                         type="button"
+                        disabled={disabled}
                         aria-pressed={aktiv}
-                        className={`wochentag-knopf${aktiv ? ' wochentag-knopf--aktiv' : ''}`}
+                        className={`${styles.wochentagKnopf}${aktiv ? ` ${styles.wochentagKnopfAktiv}` : ''}`}
                         onClick={() => wochentagUmschalten(tagIndex)}
                       >
                         {kuerzel}
@@ -172,7 +211,7 @@ export function IntervallAuswahl({ labelId, wert, onChange }: IntervallAuswahlPr
                   })}
                 </div>
                 {tagHinweis && (
-                  <p className="intervall-hinweis" role="status">
+                  <p className={styles.hinweis} role="status">
                     {tagHinweis}
                   </p>
                 )}

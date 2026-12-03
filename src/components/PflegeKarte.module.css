@@ -1,4 +1,4 @@
-.pflege-karte {
+.karte {
   display: flex;
   align-items: center;
   justify-content: space-between;
@@ -11,16 +11,16 @@
   transition: border-color 140ms ease, box-shadow 140ms ease;
 }
 
-.pflege-karte:hover {
+.karte:hover {
   border-color: var(--rahmen-input);
   box-shadow: 0 4px 12px rgb(28 43 26 / 9%);
 }
 
-.pflege-karte--ueberfaellig {
+.karteUeberfaellig {
   border-color: #e4a1a1;
 }
 
-.pflege-karte-link {
+.link {
   flex: 1;
   min-width: 0;
   color: inherit;
@@ -28,7 +28,7 @@
   border-radius: 8px;
 }
 
-.pflege-karte-kopf {
+.kopf {
   display: flex;
   flex-wrap: wrap;
   align-items: center;
@@ -36,7 +36,7 @@
   margin-bottom: 8px;
 }
 
-.pflege-karte-titel {
+.titel {
   margin: 0;
   font-size: 19px;
   font-weight: 800;
@@ -45,19 +45,7 @@
   overflow-wrap: anywhere;
 }
 
-.kategorie-badge {
-  display: inline-flex;
-  align-items: center;
-  gap: 5px;
-  padding: 3px 9px;
-  border-radius: 999px;
-  background: var(--gruen-flaeche);
-  color: var(--gruen-text);
-  font-size: 13px;
-  font-weight: 700;
-}
-
-.pflege-karte-zeile {
+.zeile {
   margin: 3px 0;
   color: var(--text-sekundaer);
   font-size: 15px;
@@ -65,7 +53,7 @@
   overflow-wrap: anywhere;
 }
 
-.pflege-karte-status {
+.status {
   display: flex;
   align-items: flex-start;
   gap: 6px;
@@ -75,36 +63,36 @@
   line-height: 1.35;
 }
 
-.pflege-karte-status svg {
+.status svg {
   flex-shrink: 0;
   margin-top: 2px;
 }
 
-.pflege-karte-status--gruen {
+.statusGruen {
   color: var(--gruen-text);
 }
 
-.pflege-karte-status--gelb {
+.statusGelb {
   color: var(--gelb-text);
 }
 
-.pflege-karte-status--rot {
+.statusRot {
   color: var(--rot-text);
 }
 
-.pflege-karte-naechster {
+.naechster {
   margin: 3px 0 0;
   font-size: 14px;
   line-height: 1.35;
   color: var(--text-sekundaer);
 }
 
-.pflege-karte-naechster--gelb {
+.naechsterGelb {
   color: var(--gelb-text);
   font-weight: 700;
 }
 
-.pflege-karte-naechster--rot {
+.naechsterRot {
   color: var(--rot-text);
   font-weight: 700;
 }

@@ -1,4 +1,4 @@
-.dialog-hintergrund {
+.hintergrund {
   position: fixed;
   inset: 0;
   z-index: 60;
@@ -9,7 +9,7 @@
   background: rgb(20 34 18 / 55%);
 }
 
-.dialog-karte {
+.karte {
   width: 100%;
   max-width: 400px;
   max-height: calc(100dvh - 40px);
@@ -21,27 +21,27 @@
   box-shadow: 0 16px 40px rgb(0 0 0 / 24%);
 }
 
-.dialog-titel {
+.titel {
   margin: 0 0 10px;
   font-size: 21px;
   line-height: 1.25;
   color: var(--text-haupt);
 }
 
-.dialog-text {
+.text {
   margin: 0;
   color: var(--text-sekundaer);
   line-height: 1.55;
 }
 
-.dialog-aktionen {
+.aktionen {
   display: flex;
   flex-direction: column;
   gap: 10px;
   margin-top: 22px;
 }
 
-.dialog-knopf {
+.knopf {
   width: 100%;
   min-height: 50px;
   padding: 12px 16px;
@@ -50,22 +50,27 @@
   font-weight: 700;
 }
 
-.dialog-knopf--gefahr {
+.knopf:disabled {
+  opacity: 0.6;
+  cursor: not-allowed;
+}
+
+.gefahr {
   border: 1.5px solid var(--rot-knopf);
   background: var(--rot-knopf);
   color: #ffffff;
 }
 
-.dialog-knopf--gefahr:hover {
+.gefahr:hover:not(:disabled) {
   background: var(--rot-knopf-hover);
 }
 
-.dialog-knopf--abbrechen {
+.abbrechen {
   border: 1.5px solid var(--rahmen-input);
   background: var(--bg-karte);
   color: var(--gruen-text);
 }
 
-.dialog-knopf--abbrechen:hover {
+.abbrechen:hover:not(:disabled) {
   background: var(--bg-sekundaer);
 }
