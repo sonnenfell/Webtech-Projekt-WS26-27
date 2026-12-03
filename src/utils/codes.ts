@@ -5,14 +5,13 @@ const CODE_ZEICHEN = 'ABCDEFGHJKLMNPQRSTUVWXYZ23456789';
 
 /** Generiert einen gut lesbaren 8-stelligen Zugangscode (z. B. "K4M9-P2XQ"). */
 export function generiereZugangscode(): string {
-  const teil = (laenge: number) => {
-    let ergebnis = '';
-    for (let i = 0; i < laenge; i += 1) {
-      ergebnis += CODE_ZEICHEN[Math.floor(Math.random() * CODE_ZEICHEN.length)];
-    }
-    return ergebnis;
-  };
-  return `${teil(4)}-${teil(4)}`;
+  const zufallsBytes = new Uint8Array(8);
+  globalThis.crypto.getRandomValues(zufallsBytes);
+  const zeichen = Array.from(
+    zufallsBytes,
+    (byte) => CODE_ZEICHEN[byte % CODE_ZEICHEN.length],
+  );
+  return `${zeichen.slice(0, 4).join('')}-${zeichen.slice(4, 8).join('')}`;
 }
 
 /** Berechnet die verbleibende Gueltigkeitsdauer eines Codes in Millisekunden (null = unbegrenzt). */

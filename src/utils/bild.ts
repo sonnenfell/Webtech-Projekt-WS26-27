@@ -1,11 +1,11 @@
-/** Clientseitige Bildvalidierung und kompakte Komprimierung fuer LocalStorage. */
+/** Clientseitige Bildvalidierung und kompakte Komprimierung fuer API-Uebertragung und MongoDB. */
 
 export const MAX_BILD_DATEI_BYTES = 5 * 1024 * 1024;
 const ERLAUBTE_TYPEN = new Set(['image/jpeg', 'image/png', 'image/webp']);
 
 /**
  * Liest ein ausgewaehltes Foto ein und verkleinert es bei Bedarf auf max. 900px Breite,
- * damit die Speicherung in localStorage moeglichst wenig Platz beansprucht.
+ * damit die Uebertragung an die Web-API und die Speicherung in MongoDB kompakt bleiben.
  */
 export async function verarbeiteFotoDatei(datei: File): Promise<string> {
   if (!ERLAUBTE_TYPEN.has(datei.type)) {

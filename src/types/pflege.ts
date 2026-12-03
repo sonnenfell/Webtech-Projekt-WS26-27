@@ -32,11 +32,12 @@ export interface Benutzer {
   id: string;
   name: string;
   email: string;
-  passwort: string;
 }
 
 export interface ListenMitglied {
   userId: string;
+  name: string;
+  email: string;
   rolle: 'admin' | 'mitglied';
   beigetretenAm: string;
 }
