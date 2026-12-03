@@ -1,4 +1,4 @@
-name: Frontend CI
+name: PflegeRunde CI
 
 on:
   push:
@@ -10,6 +10,20 @@ jobs:
   pruefung:
     runs-on: ubuntu-latest
 
+    services:
+      mongodb:
+        image: mongo:8
+        ports:
+          - 27017:27017
+        options: >-
+          --health-cmd "mongosh --eval 'db.adminCommand({ ping: 1 })' --quiet"
+          --health-interval 10s
+          --health-timeout 5s
+          --health-retries 5
+
+    env:
+      MONGODB_URL: mongodb://localhost:27017
+
     steps:
       - name: Repository auschecken
         uses: actions/checkout@v4
@@ -20,16 +34,16 @@ jobs:
           node-version: 24
           cache: npm
 
-      - name: Abhaengigkeiten installieren
+      - name: Abhängigkeiten installieren
         run: npm ci
 
-      - name: Code-Qualitaet mit ESLint pruefen
+      - name: Code-Qualität mit ESLint prüfen (Frontend & Backend)
         run: npm run lint
 
-      - name: TypeScript-Typen pruefen
+      - name: TypeScript-Typen prüfen (Frontend & Backend)
         run: npm run typecheck
 
-      - name: Tests ausfuehren
+      - name: Tests ausführen (Frontend, API & MongoDB)
         run: npm test
 
       - name: Produktions-Build erstellen

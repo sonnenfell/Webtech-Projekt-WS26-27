@@ -1,0 +1,200 @@
+@baseUrl = http://localhost:3001
+@listeId = liste-wg-haushalt
+@eintragId = eintrag-katze
+
+### 1. Health-Check (200 OK)
+GET {{baseUrl}}/api/health
+
+### 2. Geschuetzte Route ohne Sitzung (401 Unauthorized)
+GET {{baseUrl}}/api/listen
+
+### 3. Registrierung eines neuen Benutzers (201 Created)
+# @name registerUser
+POST {{baseUrl}}/api/auth/register
+Content-Type: application/json
+
+{
+  "name": "Clara",
+  "email": "clara@beispiel.de",
+  "passwort": "SicherPassword1!"
+}
+
+### 4. Doppelte Registrierung mit gleicher E-Mail (409 Conflict)
+POST {{baseUrl}}/api/auth/register
+Content-Type: application/json
+
+{
+  "name": "Clara Kopie",
+  "email": "clara@beispiel.de",
+  "passwort": "SicherPassword1!"
+}
+
+### 5. Ungueltige Registrierung (400 Bad Request)
+POST {{baseUrl}}/api/auth/register
+Content-Type: application/json
+
+{
+  "name": "",
+  "email": "keine-email",
+  "passwort": "123"
+}
+
+### 6. Login mit falschem Passwort (401 Unauthorized)
+POST {{baseUrl}}/api/auth/login
+Content-Type: application/json
+
+{
+  "kennung": "max@wg-koblenz.de",
+  "passwort": "Falsch!"
+}
+
+### 7. Login als Demo-Admin Max (200 OK, setzt HttpOnly-Cookie)
+# @name loginMax
+POST {{baseUrl}}/api/auth/login
+Content-Type: application/json
+
+{
+  "kennung": "max@wg-koblenz.de",
+  "passwort": "Pflege123!"
+}
+
+### 8. Aktuellen Benutzer abfragen (200 OK)
+GET {{baseUrl}}/api/auth/me
+
+### 9. Alle eigenen Listen abrufen (200 OK)
+GET {{baseUrl}}/api/listen
+
+### 10. Neue Liste erstellen (201 Created)
+# @name neueListe
+POST {{baseUrl}}/api/listen
+Content-Type: application/json
+
+{
+  "name": "Wintergarten",
+  "beschreibung": "Empfindliche Zitruspflanzen",
+  "codeEinstellungen": {
+    "einmalig": false,
+    "begrenztAuf24h": true
+  }
+}
+
+### 11. Liste aktualisieren als Admin (200 OK)
+PATCH {{baseUrl}}/api/listen/{{listeId}}
+Content-Type: application/json
+
+{
+  "name": "WG-Haushalt Koblenz",
+  "codeEinstellungen": {
+    "einmalig": false,
+    "begrenztAuf24h": true
+  }
+}
+
+### 12. Neuen Pflegeeintrag anlegen (201 Created)
+# @name neuerEintrag
+POST {{baseUrl}}/api/listen/{{listeId}}/eintraege
+Content-Type: application/json
+
+{
+  "name": "Kaktus Kurt",
+  "kategorie": "pflanze",
+  "standort": "Arbeitszimmer Fensterbank",
+  "aufgabe": "Nur wenig giessen",
+  "intervall": {
+    "typ": "woechentlich",
+    "uhrzeiten": ["10:00"],
+    "wochentage": [0, 1, 2, 3, 4, 5, 6],
+    "woechentag": 2
+  }
+}
+
+### 13. Einzelnen Pflegeeintrag abrufen (200 OK)
+GET {{baseUrl}}/api/listen/{{listeId}}/eintraege/{{eintragId}}
+
+### 14. Unbekannten Pflegeeintrag abrufen (404 Not Found)
+GET {{baseUrl}}/api/listen/{{listeId}}/eintraege/eintrag-gibts-nicht
+
+### 15. Pflegeeintrag bearbeiten / Status korrigieren (200 OK)
+PUT {{baseUrl}}/api/listen/{{listeId}}/eintraege/{{eintragId}}
+Content-Type: application/json
+
+{
+  "name": "Katze Minka",
+  "kategorie": "haustier",
+  "standort": "Küche (Futterplatz am Fenster)",
+  "aufgabe": "1 Dose Nassfutter und frisches Wasser",
+  "intervall": {
+    "typ": "taeglich",
+    "uhrzeiten": ["08:00", "19:00"],
+    "wochentage": [0, 1, 2, 3, 4, 5, 6],
+    "woechentag": 0
+  },
+  "foto": "/images/katze-futterplatz.webp",
+  "abgedecktBis": null
+}
+
+### 16. Pflegeeintrag als erledigt markieren (200 OK)
+POST {{baseUrl}}/api/listen/{{listeId}}/eintraege/{{eintragId}}/erledigt
+
+### 17. Zugangscode erstellen als Admin (201 Created)
+# @name neuerCode
+POST {{baseUrl}}/api/listen/{{listeId}}/codes
+
+### 18. Zugangscode entfernen als Admin (204 No Content)
+DELETE {{baseUrl}}/api/listen/{{listeId}}/codes/{{neuerCode.response.body.id}}
+
+### 19. Liste ueber gueltigen Zugangscode beitreten (200 OK)
+POST {{baseUrl}}/api/listen/beitreten
+Content-Type: application/json
+
+{
+  "code": "WEBER-24"
+}
+
+### 20. Erneuter Beitritt zur selben Liste (409 Conflict)
+POST {{baseUrl}}/api/listen/beitreten
+Content-Type: application/json
+
+{
+  "code": "WEBER-24"
+}
+
+### 21. Beitritt mit unbekanntem Zugangscode (404 Not Found)
+POST {{baseUrl}}/api/listen/beitreten
+Content-Type: application/json
+
+{
+  "code": "XXXX-9999"
+}
+
+### 22. Pflegeeintrag loeschen (204 No Content)
+DELETE {{baseUrl}}/api/listen/{{listeId}}/eintraege/{{neuerEintrag.response.body.id}}
+
+### 23. Einzigen Admin entfernen -> geschuetzt (400 Bad Request)
+DELETE {{baseUrl}}/api/listen/{{listeId}}/mitglieder/user-max
+
+### 24. Login als Mitglied Lisa (200 OK)
+POST {{baseUrl}}/api/auth/login
+Content-Type: application/json
+
+{
+  "kennung": "Lisa",
+  "passwort": "Pflege123!"
+}
+
+### 25. Listen-PATCH als Nicht-Admin Lisa (403 Forbidden)
+PATCH {{baseUrl}}/api/listen/{{listeId}}
+Content-Type: application/json
+
+{
+  "name": "Nicht erlaubt"
+}
+
+### 26. Zugangscode erstellen als Nicht-Admin Lisa (403 Forbidden)
+POST {{baseUrl}}/api/listen/{{listeId}}/codes
+
+### 27. Fremdes Mitglied entfernen als Nicht-Admin Lisa (403 Forbidden)
+DELETE {{baseUrl}}/api/listen/{{listeId}}/mitglieder/user-max
+
+### 28. Abmelden (204 No Content)
+POST {{baseUrl}}/api/auth/logout

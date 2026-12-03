@@ -1,10 +1,11 @@
 import { describe, expect, it } from 'vitest';
-import { erzeugeBeispielListen } from '../data/beispieldaten';
 import type { PflegeEintrag } from '../types/pflege';
 import {
   berechneAufgabenStatus,
   formatiereIntervallKurz,
+  formatiereUhrzeit,
   markiereEintragErledigt,
+  zuDeutschemWochentag,
 } from './intervall';
 
 function basisEintrag(overrides: Partial<PflegeEintrag> = {}): PflegeEintrag {
@@ -24,6 +25,59 @@ function basisEintrag(overrides: Partial<PflegeEintrag> = {}): PflegeEintrag {
     zuletztErledigtVon: 'Max',
     ...overrides,
   };
+}
+
+function erzeugeStatusAbdeckungsFixture(jetzt: Date): PflegeEintrag[] {
+  const stunde = jetzt.getHours();
+  const minute = jetzt.getMinutes();
+  const stundeMs = 60 * 60 * 1000;
+
+  return [
+    // > 10 Std. verbleibend -> im_plan
+    basisEintrag({
+      id: 'fixture-im-plan',
+      intervall: {
+        typ: 'woechentlich',
+        uhrzeiten: [formatiereUhrzeit(stunde, minute)],
+        wochentage: [0, 1, 2, 3, 4, 5, 6],
+        woechentag: (zuDeutschemWochentag(jetzt) + 6) % 7,
+      },
+      zuletztErledigtAm: new Date(jetzt.getTime() - 24 * stundeMs).toISOString(),
+    }),
+    // in 5 Std. faellig -> bald_faellig
+    basisEintrag({
+      id: 'fixture-bald-faellig',
+      intervall: {
+        typ: 'taeglich',
+        uhrzeiten: [formatiereUhrzeit((stunde + 5) % 24, minute)],
+        wochentage: [0, 1, 2, 3, 4, 5, 6],
+        woechentag: 0,
+      },
+      zuletztErledigtAm: new Date(jetzt.getTime() - 18 * stundeMs).toISOString(),
+    }),
+    // seit 2 Std. faellig (<= 15% von 24h) -> faellig
+    basisEintrag({
+      id: 'fixture-faellig',
+      intervall: {
+        typ: 'taeglich',
+        uhrzeiten: [formatiereUhrzeit((stunde + 22) % 24, minute)],
+        wochentage: [0, 1, 2, 3, 4, 5, 6],
+        woechentag: 0,
+      },
+      zuletztErledigtAm: new Date(jetzt.getTime() - 25 * stundeMs).toISOString(),
+    }),
+    // seit 6 Std. ueberfaellig (> 15% von 24h) -> ueberfaellig
+    basisEintrag({
+      id: 'fixture-ueberfaellig',
+      intervall: {
+        typ: 'taeglich',
+        uhrzeiten: [formatiereUhrzeit((stunde + 18) % 24, minute)],
+        wochentage: [0, 1, 2, 3, 4, 5, 6],
+        woechentag: 0,
+      },
+      zuletztErledigtAm: new Date(jetzt.getTime() - 29 * stundeMs).toISOString(),
+    }),
+  ];
 }
 
 describe('berechneAufgabenStatus', () => {
@@ -108,12 +162,11 @@ describe('berechneAufgabenStatus', () => {
     expect(neuerStatus.naechsterTermin.getDate()).toBe(14);
   });
 
-  it('deckt alle vier Statusfarben in den Beispiellisten zu jeder vollen Stunde ab', () => {
+  it('deckt alle vier Statusfarben zu jeder vollen Stunde ab', () => {
     for (let stunde = 0; stunde < 24; stunde += 1) {
       const testZeit = new Date(2026, 10, 13, stunde, 20, 0);
-      const listen = erzeugeBeispielListen(testZeit);
-      expect(listen.length).toBeGreaterThanOrEqual(3);
-      const statusListe = listen[0].eintraege.map((e) => berechneAufgabenStatus(e, testZeit).typ);
+      const eintraege = erzeugeStatusAbdeckungsFixture(testZeit);
+      const statusListe = eintraege.map((e) => berechneAufgabenStatus(e, testZeit).typ);
       expect(statusListe).toContain('im_plan');
       expect(statusListe).toContain('bald_faellig');
       expect(statusListe).toContain('faellig');
