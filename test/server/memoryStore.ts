@@ -13,7 +13,7 @@ function kloneListe(liste: PflegeListeDokument): PflegeListeDokument {
   return structuredClone(liste);
 }
 
-/** Schlanker In-Memory-Store fuer schnelle, isolierte API-Tests ohne laufende MongoDB. */
+/** Schlanker In-Memory-Store für schnelle, isolierte API-Tests ohne laufende MongoDB. */
 export class InMemoryPflegeStore implements PflegeStore {
   private readonly benutzer = new Map<string, BenutzerDokument>();
   private readonly sitzungen = new Map<string, SitzungDokument>();
@@ -21,11 +21,6 @@ export class InMemoryPflegeStore implements PflegeStore {
 
   async zaehleBenutzer(): Promise<number> {
     return this.benutzer.size;
-  }
-
-  async findeBenutzerDokumentNachId(id: string): Promise<BenutzerDokument | null> {
-    const gefunden = this.benutzer.get(id);
-    return gefunden ? { ...gefunden } : null;
   }
 
   async findeBenutzerOeffentlichNachId(id: string): Promise<BenutzerOeffentlich | null> {

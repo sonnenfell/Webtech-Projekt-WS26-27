@@ -1,10 +1,17 @@
 import { randomUUID } from 'node:crypto';
 import { Router } from 'express';
+import type { Response } from 'express';
 import { erstelleAnmeldungPruefen, holeAngemeldetenBenutzer } from '../auth.ts';
 import { generiereZugangscode, istCodeGueltig, normalisiereCodeEingabe } from '../codes.ts';
 import { markiereEintragErledigt } from '../intervall.ts';
 import type { PflegeStore } from '../store.ts';
-import type { ListenMitgliedDokument, PflegeEintrag, PflegeListeDokument, Zugangscode } from '../types.ts';
+import type {
+  BenutzerOeffentlich,
+  ListenMitgliedDokument,
+  PflegeEintrag,
+  PflegeListeDokument,
+  Zugangscode,
+} from '../types.ts';
 import {
   validiereBeitrittCode,
   validiereEintragInput,
@@ -17,7 +24,54 @@ function findeMitglied(liste: PflegeListeDokument, userId: string): ListenMitgli
   return liste.mitglieder.find((m) => m.userId === userId);
 }
 
-/** Erstellt den Router fuer geschuetzte Listen-, Eintrags-, Code- und Mitglieder-Endpunkte unter /api/listen. */
+interface ZugriffOptionen {
+  nurAdmin?: boolean;
+  adminFehler?: string;
+}
+
+interface ListeMitZugriff {
+  liste: PflegeListeDokument;
+  benutzer: BenutzerOeffentlich;
+  mitglied: ListenMitgliedDokument;
+}
+
+/** Validiert :listeId, lädt die Liste aus dem Store und prüft Mitgliedschaft (optional Admin-Rolle). */
+async function ladeListeMitZugriff(
+  store: PflegeStore,
+  listeIdParam: unknown,
+  res: Response,
+  optionen: ZugriffOptionen = {},
+): Promise<ListeMitZugriff | null> {
+  const idPruefung = validiereIdParameter(listeIdParam, 'Listen-ID');
+  if (!idPruefung.ok) {
+    res.status(400).json({ error: idPruefung.fehler });
+    return null;
+  }
+
+  const liste = await store.findeListeDokumentNachId(idPruefung.wert);
+  if (!liste) {
+    res.status(404).json({ error: 'Liste wurde nicht gefunden.' });
+    return null;
+  }
+
+  const benutzer = holeAngemeldetenBenutzer(res);
+  const mitglied = findeMitglied(liste, benutzer.id);
+  if (optionen.nurAdmin) {
+    if (!mitglied || mitglied.rolle !== 'admin') {
+      res.status(403).json({
+        error: optionen.adminFehler ?? 'Nur Verwalter dürfen diese Aktion ausführen.',
+      });
+      return null;
+    }
+  } else if (!mitglied) {
+    res.status(403).json({ error: 'Kein Zugriff auf diese Liste.' });
+    return null;
+  }
+
+  return { liste, benutzer, mitglied };
+}
+
+/** Erstellt den Router für geschützte Listen-, Eintrags-, Code- und Mitglieder-Endpunkte unter /api/listen. */
 export function erstelleListenRouter(store: PflegeStore): Router {
   const router = Router();
   const anmeldungPruefen = erstelleAnmeldungPruefen(store);
@@ -137,31 +191,19 @@ export function erstelleListenRouter(store: PflegeStore): Router {
   // PATCH /api/listen/:listeId (nur Admin)
   router.patch('/:listeId', async (req, res, next) => {
     try {
-      const idPruefung = validiereIdParameter(req.params.listeId, 'Listen-ID');
-      if (!idPruefung.ok) {
-        res.status(400).json({ error: idPruefung.fehler });
-        return;
-      }
-
       const bodyPruefung = validiereListeUpdate(req.body);
       if (!bodyPruefung.ok) {
         res.status(400).json({ error: bodyPruefung.fehler });
         return;
       }
 
-      const liste = await store.findeListeDokumentNachId(idPruefung.wert);
-      if (!liste) {
-        res.status(404).json({ error: 'Liste wurde nicht gefunden.' });
-        return;
-      }
+      const zugriff = await ladeListeMitZugriff(store, req.params.listeId, res, {
+        nurAdmin: true,
+        adminFehler: 'Nur Verwalter dürfen die Listeneinstellungen ändern.',
+      });
+      if (!zugriff) return;
 
-      const benutzer = holeAngemeldetenBenutzer(res);
-      const mitglied = findeMitglied(liste, benutzer.id);
-      if (!mitglied || mitglied.rolle !== 'admin') {
-        res.status(403).json({ error: 'Nur Verwalter dürfen die Listeneinstellungen ändern.' });
-        return;
-      }
-
+      const { liste, benutzer } = zugriff;
       const aktualisierteListe: PflegeListeDokument = {
         ...liste,
         name: bodyPruefung.wert.name ?? liste.name,
@@ -185,30 +227,16 @@ export function erstelleListenRouter(store: PflegeStore): Router {
   // POST /api/listen/:listeId/eintraege (alle Listenmitglieder)
   router.post('/:listeId/eintraege', async (req, res, next) => {
     try {
-      const idPruefung = validiereIdParameter(req.params.listeId, 'Listen-ID');
-      if (!idPruefung.ok) {
-        res.status(400).json({ error: idPruefung.fehler });
-        return;
-      }
-
       const bodyPruefung = validiereEintragInput(req.body);
       if (!bodyPruefung.ok) {
         res.status(400).json({ error: bodyPruefung.fehler });
         return;
       }
 
-      const liste = await store.findeListeDokumentNachId(idPruefung.wert);
-      if (!liste) {
-        res.status(404).json({ error: 'Liste wurde nicht gefunden.' });
-        return;
-      }
+      const zugriff = await ladeListeMitZugriff(store, req.params.listeId, res);
+      if (!zugriff) return;
 
-      const benutzer = holeAngemeldetenBenutzer(res);
-      if (!findeMitglied(liste, benutzer.id)) {
-        res.status(403).json({ error: 'Kein Zugriff auf diese Liste.' });
-        return;
-      }
-
+      const { liste, benutzer } = zugriff;
       const input = bodyPruefung.wert;
       const neuerEintrag: PflegeEintrag = {
         id: `eintrag-${randomUUID()}`,
@@ -220,7 +248,7 @@ export function erstelleListenRouter(store: PflegeStore): Router {
         zuletztErledigtAm: input.zuletztErledigtAm ?? new Date().toISOString(),
         zuletztErledigtVon: input.zuletztErledigtVon ?? benutzer.name,
       };
-      if (input.foto !== undefined) {
+      if (typeof input.foto === 'string') {
         neuerEintrag.foto = input.foto;
       }
       if (typeof input.abgedecktBis === 'string') {
@@ -242,30 +270,16 @@ export function erstelleListenRouter(store: PflegeStore): Router {
   // GET /api/listen/:listeId/eintraege/:eintragId (alle Listenmitglieder)
   router.get('/:listeId/eintraege/:eintragId', async (req, res, next) => {
     try {
-      const listeIdPruefung = validiereIdParameter(req.params.listeId, 'Listen-ID');
-      if (!listeIdPruefung.ok) {
-        res.status(400).json({ error: listeIdPruefung.fehler });
-        return;
-      }
       const eintragIdPruefung = validiereIdParameter(req.params.eintragId, 'Eintrags-ID');
       if (!eintragIdPruefung.ok) {
         res.status(400).json({ error: eintragIdPruefung.fehler });
         return;
       }
 
-      const liste = await store.findeListeDokumentNachId(listeIdPruefung.wert);
-      if (!liste) {
-        res.status(404).json({ error: 'Liste wurde nicht gefunden.' });
-        return;
-      }
+      const zugriff = await ladeListeMitZugriff(store, req.params.listeId, res);
+      if (!zugriff) return;
 
-      const benutzer = holeAngemeldetenBenutzer(res);
-      if (!findeMitglied(liste, benutzer.id)) {
-        res.status(403).json({ error: 'Kein Zugriff auf diese Liste.' });
-        return;
-      }
-
-      const eintrag = liste.eintraege.find((e) => e.id === eintragIdPruefung.wert);
+      const eintrag = zugriff.liste.eintraege.find((e) => e.id === eintragIdPruefung.wert);
       if (!eintrag) {
         res.status(404).json({ error: 'Pflegeeintrag wurde nicht gefunden.' });
         return;
@@ -280,11 +294,6 @@ export function erstelleListenRouter(store: PflegeStore): Router {
   // PUT /api/listen/:listeId/eintraege/:eintragId (alle Listenmitglieder)
   router.put('/:listeId/eintraege/:eintragId', async (req, res, next) => {
     try {
-      const listeIdPruefung = validiereIdParameter(req.params.listeId, 'Listen-ID');
-      if (!listeIdPruefung.ok) {
-        res.status(400).json({ error: listeIdPruefung.fehler });
-        return;
-      }
       const eintragIdPruefung = validiereIdParameter(req.params.eintragId, 'Eintrags-ID');
       if (!eintragIdPruefung.ok) {
         res.status(400).json({ error: eintragIdPruefung.fehler });
@@ -297,18 +306,10 @@ export function erstelleListenRouter(store: PflegeStore): Router {
         return;
       }
 
-      const liste = await store.findeListeDokumentNachId(listeIdPruefung.wert);
-      if (!liste) {
-        res.status(404).json({ error: 'Liste wurde nicht gefunden.' });
-        return;
-      }
+      const zugriff = await ladeListeMitZugriff(store, req.params.listeId, res);
+      if (!zugriff) return;
 
-      const benutzer = holeAngemeldetenBenutzer(res);
-      if (!findeMitglied(liste, benutzer.id)) {
-        res.status(403).json({ error: 'Kein Zugriff auf diese Liste.' });
-        return;
-      }
-
+      const { liste } = zugriff;
       const bisher = liste.eintraege.find((e) => e.id === eintragIdPruefung.wert);
       if (!bisher) {
         res.status(404).json({ error: 'Pflegeeintrag wurde nicht gefunden.' });
@@ -327,13 +328,24 @@ export function erstelleListenRouter(store: PflegeStore): Router {
         zuletztErledigtVon: input.zuletztErledigtVon ?? bisher.zuletztErledigtVon,
       };
 
-      if (input.foto !== undefined) {
+      if (input.foto === null) {
+        delete aktualisiert.foto;
+      } else if (typeof input.foto === 'string') {
         aktualisiert.foto = input.foto;
+      } else if (input.foto === undefined && bisher.foto) {
+        aktualisiert.foto = bisher.foto;
       }
 
+      // Ein explizites abgedecktBis überschreibt den Wert; bei normalem Bearbeiten ohne
+      // geänderten Erledigt-Zeitstempel bleibt eine bestehende Vorab-Abdeckung erhalten.
       if (typeof input.abgedecktBis === 'string') {
         aktualisiert.abgedecktBis = input.abgedecktBis;
-      } else if (input.abgedecktBis === undefined && input.zuletztErledigtAm === undefined && bisher.abgedecktBis) {
+      } else if (
+        input.abgedecktBis === undefined &&
+        (input.zuletztErledigtAm === undefined ||
+          input.zuletztErledigtAm === bisher.zuletztErledigtAm) &&
+        bisher.abgedecktBis
+      ) {
         aktualisiert.abgedecktBis = bisher.abgedecktBis;
       }
 
@@ -352,29 +364,16 @@ export function erstelleListenRouter(store: PflegeStore): Router {
   // POST /api/listen/:listeId/eintraege/:eintragId/erledigt (alle Listenmitglieder)
   router.post('/:listeId/eintraege/:eintragId/erledigt', async (req, res, next) => {
     try {
-      const listeIdPruefung = validiereIdParameter(req.params.listeId, 'Listen-ID');
-      if (!listeIdPruefung.ok) {
-        res.status(400).json({ error: listeIdPruefung.fehler });
-        return;
-      }
       const eintragIdPruefung = validiereIdParameter(req.params.eintragId, 'Eintrags-ID');
       if (!eintragIdPruefung.ok) {
         res.status(400).json({ error: eintragIdPruefung.fehler });
         return;
       }
 
-      const liste = await store.findeListeDokumentNachId(listeIdPruefung.wert);
-      if (!liste) {
-        res.status(404).json({ error: 'Liste wurde nicht gefunden.' });
-        return;
-      }
+      const zugriff = await ladeListeMitZugriff(store, req.params.listeId, res);
+      if (!zugriff) return;
 
-      const benutzer = holeAngemeldetenBenutzer(res);
-      if (!findeMitglied(liste, benutzer.id)) {
-        res.status(403).json({ error: 'Kein Zugriff auf diese Liste.' });
-        return;
-      }
-
+      const { liste, benutzer } = zugriff;
       const bisher = liste.eintraege.find((e) => e.id === eintragIdPruefung.wert);
       if (!bisher) {
         res.status(404).json({ error: 'Pflegeeintrag wurde nicht gefunden.' });
@@ -397,29 +396,16 @@ export function erstelleListenRouter(store: PflegeStore): Router {
   // DELETE /api/listen/:listeId/eintraege/:eintragId (alle Listenmitglieder)
   router.delete('/:listeId/eintraege/:eintragId', async (req, res, next) => {
     try {
-      const listeIdPruefung = validiereIdParameter(req.params.listeId, 'Listen-ID');
-      if (!listeIdPruefung.ok) {
-        res.status(400).json({ error: listeIdPruefung.fehler });
-        return;
-      }
       const eintragIdPruefung = validiereIdParameter(req.params.eintragId, 'Eintrags-ID');
       if (!eintragIdPruefung.ok) {
         res.status(400).json({ error: eintragIdPruefung.fehler });
         return;
       }
 
-      const liste = await store.findeListeDokumentNachId(listeIdPruefung.wert);
-      if (!liste) {
-        res.status(404).json({ error: 'Liste wurde nicht gefunden.' });
-        return;
-      }
+      const zugriff = await ladeListeMitZugriff(store, req.params.listeId, res);
+      if (!zugriff) return;
 
-      const benutzer = holeAngemeldetenBenutzer(res);
-      if (!findeMitglied(liste, benutzer.id)) {
-        res.status(403).json({ error: 'Kein Zugriff auf diese Liste.' });
-        return;
-      }
-
+      const { liste } = zugriff;
       const existiert = liste.eintraege.some((e) => e.id === eintragIdPruefung.wert);
       if (!existiert) {
         res.status(404).json({ error: 'Pflegeeintrag wurde nicht gefunden.' });
@@ -441,25 +427,13 @@ export function erstelleListenRouter(store: PflegeStore): Router {
   // POST /api/listen/:listeId/codes (nur Admin)
   router.post('/:listeId/codes', async (req, res, next) => {
     try {
-      const listeIdPruefung = validiereIdParameter(req.params.listeId, 'Listen-ID');
-      if (!listeIdPruefung.ok) {
-        res.status(400).json({ error: listeIdPruefung.fehler });
-        return;
-      }
+      const zugriff = await ladeListeMitZugriff(store, req.params.listeId, res, {
+        nurAdmin: true,
+        adminFehler: 'Nur Verwalter dürfen Zugangscodes erstellen.',
+      });
+      if (!zugriff) return;
 
-      const liste = await store.findeListeDokumentNachId(listeIdPruefung.wert);
-      if (!liste) {
-        res.status(404).json({ error: 'Liste wurde nicht gefunden.' });
-        return;
-      }
-
-      const benutzer = holeAngemeldetenBenutzer(res);
-      const mitglied = findeMitglied(liste, benutzer.id);
-      if (!mitglied || mitglied.rolle !== 'admin') {
-        res.status(403).json({ error: 'Nur Verwalter dürfen Zugangscodes erstellen.' });
-        return;
-      }
-
+      const { liste, benutzer } = zugriff;
       let codeWert = generiereZugangscode();
       const vorhandeneCodes = new Set(liste.zugangscodes.map((c) => normalisiereCodeEingabe(c.code)));
       while (vorhandeneCodes.has(normalisiereCodeEingabe(codeWert))) {
@@ -488,30 +462,19 @@ export function erstelleListenRouter(store: PflegeStore): Router {
   // DELETE /api/listen/:listeId/codes/:codeId (nur Admin)
   router.delete('/:listeId/codes/:codeId', async (req, res, next) => {
     try {
-      const listeIdPruefung = validiereIdParameter(req.params.listeId, 'Listen-ID');
-      if (!listeIdPruefung.ok) {
-        res.status(400).json({ error: listeIdPruefung.fehler });
-        return;
-      }
       const codeIdPruefung = validiereIdParameter(req.params.codeId, 'Code-ID');
       if (!codeIdPruefung.ok) {
         res.status(400).json({ error: codeIdPruefung.fehler });
         return;
       }
 
-      const liste = await store.findeListeDokumentNachId(listeIdPruefung.wert);
-      if (!liste) {
-        res.status(404).json({ error: 'Liste wurde nicht gefunden.' });
-        return;
-      }
+      const zugriff = await ladeListeMitZugriff(store, req.params.listeId, res, {
+        nurAdmin: true,
+        adminFehler: 'Nur Verwalter dürfen Zugangscodes entfernen.',
+      });
+      if (!zugriff) return;
 
-      const benutzer = holeAngemeldetenBenutzer(res);
-      const mitglied = findeMitglied(liste, benutzer.id);
-      if (!mitglied || mitglied.rolle !== 'admin') {
-        res.status(403).json({ error: 'Nur Verwalter dürfen Zugangscodes entfernen.' });
-        return;
-      }
-
+      const { liste } = zugriff;
       const existiert = liste.zugangscodes.some((c) => c.id === codeIdPruefung.wert);
       if (!existiert) {
         res.status(404).json({ error: 'Zugangscode wurde nicht gefunden.' });
@@ -530,33 +493,19 @@ export function erstelleListenRouter(store: PflegeStore): Router {
     }
   });
 
-  // DELETE /api/listen/:listeId/mitglieder/:userId
+  // DELETE /api/listen/:listeId/mitglieder/:userId (Admin oder Austritt durch Mitglied selbst)
   router.delete('/:listeId/mitglieder/:userId', async (req, res, next) => {
     try {
-      const listeIdPruefung = validiereIdParameter(req.params.listeId, 'Listen-ID');
-      if (!listeIdPruefung.ok) {
-        res.status(400).json({ error: listeIdPruefung.fehler });
-        return;
-      }
       const userIdPruefung = validiereIdParameter(req.params.userId, 'Benutzer-ID');
       if (!userIdPruefung.ok) {
         res.status(400).json({ error: userIdPruefung.fehler });
         return;
       }
 
-      const liste = await store.findeListeDokumentNachId(listeIdPruefung.wert);
-      if (!liste) {
-        res.status(404).json({ error: 'Liste wurde nicht gefunden.' });
-        return;
-      }
+      const zugriff = await ladeListeMitZugriff(store, req.params.listeId, res);
+      if (!zugriff) return;
 
-      const benutzer = holeAngemeldetenBenutzer(res);
-      const eigenesMitglied = findeMitglied(liste, benutzer.id);
-      if (!eigenesMitglied) {
-        res.status(403).json({ error: 'Kein Zugriff auf diese Liste.' });
-        return;
-      }
-
+      const { liste, benutzer, mitglied: eigenesMitglied } = zugriff;
       const zielUserId = userIdPruefung.wert;
       if (eigenesMitglied.rolle !== 'admin' && zielUserId !== benutzer.id) {
         res.status(403).json({ error: 'Nur Verwalter dürfen andere Mitglieder entfernen.' });
@@ -569,6 +518,8 @@ export function erstelleListenRouter(store: PflegeStore): Router {
         return;
       }
 
+      // Schutzregeln gegen verwaiste Listen: Es muss immer mindestens ein Mitglied und mindestens
+      // ein Verwalter in der Liste verbleiben.
       if (liste.mitglieder.length <= 1) {
         res.status(400).json({ error: 'Das letzte Mitglied kann nicht aus der Liste entfernt werden.' });
         return;

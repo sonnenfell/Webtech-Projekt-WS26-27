@@ -18,7 +18,7 @@ interface StartseiteProps {
 
 /**
  * Hauptansicht der aktiven Pflege-Liste.
- * Auf Mobilgeraeten kann bei mehreren Listen per Wischgeste nach links oder rechts gewechselt werden.
+ * Auf Mobilgeräten kann bei mehreren Listen per Wischgeste nach links oder rechts gewechselt werden.
  */
 export function Startseite({
   aktiveListe,
@@ -46,7 +46,7 @@ export function Startseite({
     const dy = t.clientY - touchStart.current.y;
     touchStart.current = null;
 
-    // Nur horizontales Wischen werten, damit vertikales Scrollen nicht gestoert wird
+    // Nur horizontales Wischen werten, damit vertikales Scrollen nicht gestört wird
     if (Math.abs(dx) < 55 || Math.abs(dx) < Math.abs(dy) * 1.5) return;
 
     const aktuellerIndex = verfuegbareListen.findIndex((l) => l.id === aktiveListe.id);

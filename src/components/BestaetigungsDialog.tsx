@@ -12,8 +12,8 @@ interface BestaetigungsDialogProps {
 }
 
 /**
- * Barrierefreier Bestaetigungsdialog mit Fokusfalle, Escape-Schliessung
- * und Wiederherstellung des vorherigen Fokus beim Schliessen.
+ * Barrierefreier Bestätigungsdialog mit Fokusfalle, Escape-Schließung
+ * und Wiederherstellung des vorherigen Fokus beim Schließen.
  */
 export function BestaetigungsDialog({
   titel,
@@ -40,11 +40,19 @@ export function BestaetigungsDialog({
     };
   }, []);
 
+  useEffect(() => {
+    const beiEscape = (event: KeyboardEvent) => {
+      if (event.key === 'Escape') {
+        event.preventDefault();
+        if (!disabled) onAbbrechen();
+      }
+    };
+    document.addEventListener('keydown', beiEscape);
+    return () => document.removeEventListener('keydown', beiEscape);
+  }, [disabled, onAbbrechen]);
+
   function beiTastendruck(event: React.KeyboardEvent<HTMLDivElement>) {
-    if (event.key === 'Escape') {
-      event.preventDefault();
-      if (!disabled) onAbbrechen();
-    } else if (event.key === 'Tab') {
+    if (event.key === 'Tab') {
       event.preventDefault();
       if (document.activeElement === abbrechenRef.current) {
         bestaetigenRef.current?.focus();

@@ -14,7 +14,7 @@ export function generiereZugangscode(): string {
   return `${zeichen.slice(0, 4).join('')}-${zeichen.slice(4, 8).join('')}`;
 }
 
-/** Berechnet die verbleibende Gueltigkeitsdauer eines Codes in Millisekunden (null = unbegrenzt). */
+/** Berechnet die verbleibende Gültigkeitsdauer eines Codes in Millisekunden (null = unbegrenzt). */
 export function verbleibendeCodeMs(
   code: Zugangscode,
   einstellungen: CodeEinstellungen,
@@ -26,7 +26,7 @@ export function verbleibendeCodeMs(
   return erstelltMs + CODE_GUELTIGKEIT_24H_MS - jetzt.getTime();
 }
 
-/** Prueft, ob ein Zugangscode aktuell noch gueltig ist. */
+/** Prüft, ob ein Zugangscode aktuell noch gültig ist. */
 export function istCodeGueltig(
   code: Zugangscode,
   einstellungen: CodeEinstellungen,
@@ -36,7 +36,7 @@ export function istCodeGueltig(
   return restMs === null || restMs > 0;
 }
 
-/** Filtert die aktuell gueltigen Codes einer Liste heraus. */
+/** Filtert die aktuell gültigen Codes einer Liste heraus. */
 export function gueltigeCodesFiltern(
   codes: Zugangscode[],
   einstellungen: CodeEinstellungen,
@@ -45,7 +45,7 @@ export function gueltigeCodesFiltern(
   return codes.filter((code) => istCodeGueltig(code, einstellungen, jetzt));
 }
 
-/** Formatiert die verbleibende Gueltigkeitsdauer fuer die Listenverwaltung. */
+/** Formatiert die verbleibende Gültigkeitsdauer für die Listenverwaltung. */
 export function formatiereRestgueltigkeit(
   code: Zugangscode,
   einstellungen: CodeEinstellungen,
@@ -66,7 +66,7 @@ export function formatiereRestgueltigkeit(
   return einstellungen.einmalig ? `Einmalcode, noch ${zeit} gültig` : `Noch ${zeit} gültig`;
 }
 
-/** Normalisiert vom Benutzer eingegebene Codes (Grossschrift, ohne Leerzeichen). */
+/** Normalisiert vom Benutzer eingegebene Codes (Großschrift, ohne Leerzeichen). */
 export function normalisiereCodeEingabe(eingabe: string): string {
   return eingabe.trim().toUpperCase().replace(/\s+/g, '');
 }

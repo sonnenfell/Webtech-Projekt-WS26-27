@@ -2,6 +2,7 @@ import { randomInt } from 'node:crypto';
 import type { CodeEinstellungen, Zugangscode } from './types.ts';
 
 export const CODE_GUELTIGKEIT_24H_MS = 24 * 60 * 60 * 1000;
+// Bewusst ohne leicht verwechselbare Zeichen (0/O, 1/I), damit Codes beim Abtippen gut lesbar bleiben.
 const CODE_ZEICHEN = 'ABCDEFGHJKLMNPQRSTUVWXYZ23456789';
 
 /** Generiert einen kryptografisch sicheren 8-stelligen Zugangscode (Format "XXXX-XXXX"). */
@@ -16,12 +17,12 @@ export function generiereZugangscode(): string {
   return `${teil(4)}-${teil(4)}`;
 }
 
-/** Normalisiert vom Benutzer eingegebene Codes (Grossschrift, ohne Leerzeichen). */
+/** Normalisiert vom Benutzer eingegebene Codes (Großschrift, ohne Leerzeichen). */
 export function normalisiereCodeEingabe(eingabe: string): string {
   return eingabe.trim().toUpperCase().replace(/\s+/g, '');
 }
 
-/** Berechnet die verbleibende Gueltigkeitsdauer eines Codes in Millisekunden (null = unbegrenzt). */
+/** Berechnet die verbleibende Gültigkeitsdauer eines Codes in Millisekunden (null = unbegrenzt). */
 export function verbleibendeCodeMs(
   code: Zugangscode,
   einstellungen: CodeEinstellungen,
@@ -33,7 +34,7 @@ export function verbleibendeCodeMs(
   return erstelltMs + CODE_GUELTIGKEIT_24H_MS - jetzt.getTime();
 }
 
-/** Prueft, ob ein Zugangscode aktuell noch gueltig ist. */
+/** Prüft, ob ein Zugangscode aktuell noch gültig ist. */
 export function istCodeGueltig(
   code: Zugangscode,
   einstellungen: CodeEinstellungen,
@@ -41,13 +42,4 @@ export function istCodeGueltig(
 ): boolean {
   const restMs = verbleibendeCodeMs(code, einstellungen, jetzt);
   return restMs === null || restMs > 0;
-}
-
-/** Filtert die aktuell gueltigen Codes einer Liste heraus. */
-export function gueltigeCodesFiltern(
-  codes: Zugangscode[],
-  einstellungen: CodeEinstellungen,
-  jetzt: Date = new Date(),
-): Zugangscode[] {
-  return codes.filter((code) => istCodeGueltig(code, einstellungen, jetzt));
 }

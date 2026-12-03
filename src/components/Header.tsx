@@ -16,7 +16,7 @@ interface HeaderProps {
 }
 
 /**
- * Kopfzeile mit klickbarem Logo (zurueck zur Hauptansicht) und Benutzerbutton.
+ * Kopfzeile mit klickbarem Logo (zurück zur Hauptansicht) und Benutzerbutton.
  * Im abgemeldeten Zustand wird ein schlichtes Layout ohne fremde Daten gezeigt.
  */
 export function Header({

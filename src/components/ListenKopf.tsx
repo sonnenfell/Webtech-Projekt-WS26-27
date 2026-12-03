@@ -12,7 +12,7 @@ interface ListenKopfProps {
 
 /**
  * Zeigt den aktuellen Listennamen und rechts den Einstellungsbutton.
- * Das Dropdown-Menue zum Listenwechsel erscheint nur, wenn mindestens zwei Listen verfuegbar sind.
+ * Das Dropdown-Menü zum Listenwechsel erscheint nur, wenn mindestens zwei Listen verfügbar sind.
  */
 export function ListenKopf({
   aktiveListe,

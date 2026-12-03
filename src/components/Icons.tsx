@@ -1,4 +1,4 @@
-/** Klare Inline-SVGs statt Emojis fuer einheitliche Darstellung und Barrierefreiheit. */
+/** Klare Inline-SVGs statt Emojis für einheitliche Darstellung und Barrierefreiheit. */
 
 interface IconProps {
   size?: number;

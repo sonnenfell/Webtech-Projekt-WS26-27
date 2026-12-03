@@ -12,7 +12,7 @@ interface ListeBeitretenProps {
 
 /**
  * Seite zum Beitreten einer bestehenden Liste per Zugangscode.
- * Fuegt den angemeldeten Benutzer automatisch mit Account-Name und E-Mail zur Liste hinzu.
+ * Fügt den angemeldeten Benutzer automatisch mit Account-Name und E-Mail zur Liste hinzu.
  */
 export function ListeBeitreten({
   benutzer,

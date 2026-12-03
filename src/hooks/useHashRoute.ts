@@ -16,6 +16,7 @@ function leseHashPfad(): string {
   return pfad || '/';
 }
 
+/** Ordnet einen Hash-Pfad (ohne führendes `#`) der passenden Anwendungsroute zu. */
 export function parseRoute(pfad: string): Route {
   if (!pfad || pfad === '/') return { typ: 'start' };
   if (pfad === '/anmelden') return { typ: 'anmelden' };
@@ -39,7 +40,7 @@ export function parseRoute(pfad: string): Route {
 }
 
 /**
- * Verwaltet das Hash-basierte Routing fuer PflegeRunde samt Browser-Verlauf.
+ * Verwaltet das Hash-basierte Routing für PflegeRunde samt Browser-Verlauf.
  */
 export function useHashRoute(onWechsel?: () => void) {
   const [pfad, setPfad] = useState<string>(leseHashPfad);
@@ -62,6 +63,8 @@ export function useHashRoute(onWechsel?: () => void) {
   }, [pfad]);
 
   useEffect(() => {
+    // Sowohl hashchange (direkte Hash-Links) als auch popstate (Browser-Zurück/Vor)
+    // abfangen; letzterPfadRef verhindert doppelte Verarbeitung bei beiden Events
     const beiVerlaufWechsel = () => {
       const neuerPfad = leseHashPfad();
       if (neuerPfad === letzterPfadRef.current) return;

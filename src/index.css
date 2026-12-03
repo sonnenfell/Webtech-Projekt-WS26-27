@@ -81,7 +81,7 @@ button {
   outline-offset: 2px;
 }
 
-/* Skip-Link fuer Tastatur- und Screenreader-Nutzung */
+/* Skip-Link für Tastatur- und Screenreader-Nutzung */
 .skip-link {
   position: absolute;
   left: -9999px;

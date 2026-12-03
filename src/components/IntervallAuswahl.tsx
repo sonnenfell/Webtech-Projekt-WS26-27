@@ -36,9 +36,9 @@ function initialisiereZeilen(uhrzeiten: string[]): UhrzeitZeile[] {
 
 /**
  * Ausklappbares Intervall-Feld:
- * - Liste von 1 bis 5 Uhrzeiten (mit stabilen Zeilen-IDs gegen State-Spruenge beim Entfernen)
- * - Dropdown mit "Taeglich", "Woechentlich" und "Benutzerdefiniert"
- * - Bei "Benutzerdefiniert" erscheinen 7 Wochentags-Buttons (Mo..So), standardmaessig alle aktiv
+ * - Liste von 1 bis 5 Uhrzeiten (mit stabilen Zeilen-IDs gegen State-Sprünge beim Entfernen)
+ * - Dropdown mit "Täglich", "Wöchentlich" und "Benutzerdefiniert"
+ * - Bei "Benutzerdefiniert" erscheinen 7 Wochentags-Buttons (Mo..So), standardmäßig alle aktiv
  */
 export function IntervallAuswahl({
   labelId,
@@ -83,7 +83,7 @@ export function IntervallAuswahl({
   function typAendern(neuerTyp: IntervallTyp) {
     setTagHinweis('');
     if (neuerTyp === 'benutzerdefiniert') {
-      // Standardmaessig alle 7 Wochentage aktivieren, falls noch keine eigene Auswahl existiert
+      // Standardmäßig alle 7 Wochentage aktivieren, falls noch keine eigene Auswahl existiert
       const tage = wert.wochentage.length > 0 ? wert.wochentage : [...ALLE_WOCHENTAGE];
       onChange({ ...wert, typ: neuerTyp, wochentage: tage });
       return;

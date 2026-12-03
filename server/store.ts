@@ -7,10 +7,9 @@ import type {
   SitzungDokument,
 } from './types.ts';
 
-/** Speicher-Abstraktion fuer Benutzer, Sitzungen und Pflegelisten (MongoDB oder In-Memory). */
+/** Speicher-Abstraktion für Benutzer, Sitzungen und Pflegelisten (MongoDB oder In-Memory). */
 export interface PflegeStore {
   zaehleBenutzer(): Promise<number>;
-  findeBenutzerDokumentNachId(id: string): Promise<BenutzerDokument | null>;
   findeBenutzerOeffentlichNachId(id: string): Promise<BenutzerOeffentlich | null>;
   findeBenutzerOeffentlichNachIds(ids: string[]): Promise<BenutzerOeffentlich[]>;
   findeBenutzerNachEmail(email: string): Promise<BenutzerDokument | null>;
@@ -33,7 +32,7 @@ export interface PflegeStore {
 /**
  * Wandelt ein Listendokument in eine API-Antwort um:
  * - reichert Mitglieder mit Name & E-Mail aus der Benutzerliste an
- * - blendet Zugangscodes fuer Nicht-Admins aus (zugangscodes: [])
+ * - blendet Zugangscodes für Nicht-Admins aus (zugangscodes: [])
  */
 export function baueListenAntwort(
   liste: PflegeListeDokument,

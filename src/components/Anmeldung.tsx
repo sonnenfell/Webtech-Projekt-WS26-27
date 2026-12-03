@@ -1,11 +1,9 @@
 import { useState } from 'react';
-import { ZurueckButton } from './ZurueckButton';
 import styles from './Anmeldung.module.css';
 
 interface AnmeldungProps {
   onAnmelden: (kennung: string, passwort: string) => Promise<void>;
   onRegistrieren: (name: string, email: string, passwort: string) => Promise<void>;
-  onZurueck?: () => void;
 }
 
 const DEMO_KONTEN = [
@@ -19,9 +17,9 @@ const DEMO_PASSWORT = 'Pflege123!';
 
 /**
  * Anmelde- und Registrierungsseite mit echter Backend-Authentifizierung
- * sowie Schnellauswahl der Demo-Testzugaenge.
+ * sowie Schnellauswahl der Demo-Testzugänge.
  */
-export function Anmeldung({ onAnmelden, onRegistrieren, onZurueck }: AnmeldungProps) {
+export function Anmeldung({ onAnmelden, onRegistrieren }: AnmeldungProps) {
   const [modus, setModus] = useState<'anmelden' | 'registrieren'>('anmelden');
   const [nameOderEmail, setNameOderEmail] = useState('');
   const [regName, setRegName] = useState('');
@@ -178,16 +176,6 @@ export function Anmeldung({ onAnmelden, onRegistrieren, onZurueck }: AnmeldungPr
             <button type="submit" className="knopf-primaer" disabled={laedt}>
               {laedt ? 'Wird angemeldet…' : 'Anmelden'}
             </button>
-            {onZurueck && (
-              <button
-                type="button"
-                className="knopf-sekundaer"
-                onClick={onZurueck}
-                disabled={laedt}
-              >
-                Abbrechen
-              </button>
-            )}
           </div>
         </form>
       ) : (
@@ -207,11 +195,13 @@ export function Anmeldung({ onAnmelden, onRegistrieren, onZurueck }: AnmeldungPr
               id="reg-name"
               type="text"
               autoComplete="name"
-              className="feld-eingabe"
+              className={`feld-eingabe${fehler ? ' feld-eingabe--fehler' : ''}`}
               placeholder="z. B. Jonas"
               value={regName}
               onChange={(event) => setRegName(event.target.value)}
               disabled={laedt}
+              aria-invalid={Boolean(fehler)}
+              aria-describedby={fehler ? 'registrierung-fehler' : undefined}
             />
           </div>
 
@@ -223,11 +213,13 @@ export function Anmeldung({ onAnmelden, onRegistrieren, onZurueck }: AnmeldungPr
               id="reg-email"
               type="email"
               autoComplete="email"
-              className="feld-eingabe"
+              className={`feld-eingabe${fehler ? ' feld-eingabe--fehler' : ''}`}
               placeholder="jonas@beispiel.de"
               value={regEmail}
               onChange={(event) => setRegEmail(event.target.value)}
               disabled={laedt}
+              aria-invalid={Boolean(fehler)}
+              aria-describedby={fehler ? 'registrierung-fehler' : undefined}
             />
           </div>
 
@@ -239,16 +231,18 @@ export function Anmeldung({ onAnmelden, onRegistrieren, onZurueck }: AnmeldungPr
               id="reg-passwort"
               type="password"
               autoComplete="new-password"
-              className="feld-eingabe"
+              className={`feld-eingabe${fehler ? ' feld-eingabe--fehler' : ''}`}
               placeholder="Passwort wählen"
               value={passwort}
               onChange={(event) => setPasswort(event.target.value)}
               disabled={laedt}
+              aria-invalid={Boolean(fehler)}
+              aria-describedby={fehler ? 'registrierung-fehler' : undefined}
             />
           </div>
 
           {fehler && (
-            <div className={styles.fehlerbox} role="alert">
+            <div id="registrierung-fehler" className={styles.fehlerbox} role="alert">
               <strong>Registrierung fehlgeschlagen:</strong>
               <span>{fehler}</span>
             </div>
@@ -258,16 +252,6 @@ export function Anmeldung({ onAnmelden, onRegistrieren, onZurueck }: AnmeldungPr
             <button type="submit" className="knopf-primaer" disabled={laedt}>
               {laedt ? 'Wird erstellt…' : 'Konto erstellen'}
             </button>
-            {onZurueck && (
-              <button
-                type="button"
-                className="knopf-sekundaer"
-                onClick={onZurueck}
-                disabled={laedt}
-              >
-                Abbrechen
-              </button>
-            )}
           </div>
         </form>
       )}
@@ -297,8 +281,6 @@ export function Anmeldung({ onAnmelden, onRegistrieren, onZurueck }: AnmeldungPr
           ))}
         </div>
       </aside>
-
-      {onZurueck && <ZurueckButton onClick={onZurueck} />}
     </section>
   );
 }

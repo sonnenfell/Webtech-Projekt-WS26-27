@@ -12,8 +12,8 @@ import { usePflegeDaten } from './hooks/usePflegeDaten';
 import styles from './App.module.css';
 
 /**
- * Zentrale Anwendungskomponente fuer PflegeRunde.
- * Orchestriert Lade-/Fehlerzustaende, Authentifizierung, Routing und Ansichten.
+ * Zentrale Anwendungskomponente für PflegeRunde.
+ * Orchestriert Lade-/Fehlerzustände, Authentifizierung, Routing und Ansichten.
  */
 export function App() {
   const daten = usePflegeDaten();
@@ -203,6 +203,7 @@ export function App() {
       const mitgliederNamen = treffer.liste.mitglieder.map((m) => m.name);
       return (
         <EintragFormular
+          key={treffer.eintrag.id}
           neu={false}
           eintrag={treffer.eintrag}
           aktuellerBenutzer={benutzer}

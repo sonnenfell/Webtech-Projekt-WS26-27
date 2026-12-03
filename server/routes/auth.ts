@@ -1,5 +1,6 @@
 import { randomUUID } from 'node:crypto';
 import { Router } from 'express';
+import type { Response } from 'express';
 import {
   clearSessionCookie,
   erstelleAnmeldungPruefen,
@@ -17,6 +18,8 @@ import type { PflegeStore } from '../store.ts';
 import type { BenutzerDokument } from '../types.ts';
 import { validiereLogin, validiereRegistrierung } from '../validation.ts';
 
+// Fängt den MongoDB-Duplicate-Key-Fehler (Code 11000) ab, falls zwei parallele Registrierungen
+// zwischen Vorabprüfung und insertOne dieselbe E-Mail-Adresse verwenden.
 function istDuplicateKeyFehler(fehler: unknown): boolean {
   return (
     typeof fehler === 'object' &&
@@ -26,11 +29,29 @@ function istDuplicateKeyFehler(fehler: unknown): boolean {
   );
 }
 
-/** Erstellt den Router fuer Authentifizierungs-Endpunkte unter /api/auth. */
+/** Legt eine neue Sitzung im Store an und setzt das zugehörige HttpOnly-Cookie. */
+async function sitzungStarten(
+  store: PflegeStore,
+  res: Response,
+  userId: string,
+  jetzt: Date = new Date(),
+): Promise<void> {
+  const token = erzeugeSessionToken();
+  await store.erstelleSitzung({
+    token,
+    userId,
+    erstelltAm: jetzt.toISOString(),
+    laeuftAbAm: new Date(jetzt.getTime() + SESSION_DAUER_MS),
+  });
+  setSessionCookie(res, token);
+}
+
+/** Erstellt den Router für Authentifizierungs-Endpunkte unter /api/auth. */
 export function erstelleAuthRouter(store: PflegeStore): Router {
   const router = Router();
   const anmeldungPruefen = erstelleAnmeldungPruefen(store);
 
+  // POST /api/auth/register – neues Konto anlegen und direkt anmelden
   router.post('/register', async (req, res, next) => {
     try {
       const geprueft = validiereRegistrierung(req.body);
@@ -66,21 +87,14 @@ export function erstelleAuthRouter(store: PflegeStore): Router {
         throw fehler;
       }
 
-      const token = erzeugeSessionToken();
-      await store.erstelleSitzung({
-        token,
-        userId: neuerBenutzer.id,
-        erstelltAm: jetzt.toISOString(),
-        laeuftAbAm: new Date(jetzt.getTime() + SESSION_DAUER_MS),
-      });
-
-      setSessionCookie(res, token);
+      await sitzungStarten(store, res, neuerBenutzer.id, jetzt);
       res.status(201).json({ benutzer: zuOeffentlichemBenutzer(neuerBenutzer) });
     } catch (fehler) {
       next(fehler);
     }
   });
 
+  // POST /api/auth/login – Anmeldung per E-Mail-Adresse oder Benutzername
   router.post('/login', async (req, res, next) => {
     try {
       const geprueft = validiereLogin(req.body);
@@ -102,22 +116,14 @@ export function erstelleAuthRouter(store: PflegeStore): Router {
         return;
       }
 
-      const jetzt = new Date();
-      const token = erzeugeSessionToken();
-      await store.erstelleSitzung({
-        token,
-        userId: benutzer.id,
-        erstelltAm: jetzt.toISOString(),
-        laeuftAbAm: new Date(jetzt.getTime() + SESSION_DAUER_MS),
-      });
-
-      setSessionCookie(res, token);
+      await sitzungStarten(store, res, benutzer.id);
       res.status(200).json({ benutzer: zuOeffentlichemBenutzer(benutzer) });
     } catch (fehler) {
       next(fehler);
     }
   });
 
+  // POST /api/auth/logout – aktuelle Sitzung im Store löschen und Cookie entfernen
   router.post('/logout', async (req, res, next) => {
     try {
       const cookies = parseCookies(req.headers.cookie);
@@ -132,6 +138,7 @@ export function erstelleAuthRouter(store: PflegeStore): Router {
     }
   });
 
+  // GET /api/auth/me – liefert den aktuell angemeldeten Benutzer
   router.get('/me', anmeldungPruefen, (req, res) => {
     void req;
     const benutzer = holeAngemeldetenBenutzer(res);

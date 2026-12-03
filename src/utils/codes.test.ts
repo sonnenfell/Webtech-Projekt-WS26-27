@@ -30,7 +30,7 @@ describe('Zugangscodes', () => {
     expect(istCodeGueltig(basisCode, einstellungen24h, nach25h)).toBe(false);
     expect(gueltigeCodesFiltern([basisCode], einstellungen24h, nach25h)).toHaveLength(0);
 
-    // Wenn 24h-Beschraenkung deaktiviert wird, bleibt derselbe Code unbegrenzt gueltig
+    // Wenn 24h-Beschränkung deaktiviert wird, bleibt derselbe Code unbegrenzt gültig
     const unbegrenzt: CodeEinstellungen = { einmalig: false, begrenztAuf24h: false };
     expect(istCodeGueltig(basisCode, unbegrenzt, nach25h)).toBe(true);
     expect(formatiereRestgueltigkeit(basisCode, unbegrenzt, nach25h)).toContain('Unbegrenzt');

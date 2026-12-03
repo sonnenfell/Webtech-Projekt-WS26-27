@@ -1,4 +1,4 @@
-/** Gemeinsame Domain-, Datenbank- und API-Typen fuer das PflegeRunde-Backend. */
+/** Gemeinsame Domain-, Datenbank- und API-Typen für das PflegeRunde-Backend. */
 
 export type Kategorie = 'haustier' | 'pflanze';
 
@@ -6,11 +6,11 @@ export type IntervallTyp = 'taeglich' | 'woechentlich' | 'benutzerdefiniert';
 
 export interface IntervallConfig {
   typ: IntervallTyp;
-  /** Uhrzeiten im 24h-Format "HH:MM" (1 bis 5 Eintraege) */
+  /** Uhrzeiten im 24h-Format "HH:MM" (1 bis 5 Einträge) */
   uhrzeiten: string[];
-  /** Aktive Wochentage fuer "benutzerdefiniert" (0 = Mo ... 6 = So) */
+  /** Aktive Wochentage für "benutzerdefiniert" (0 = Mo ... 6 = So) */
   wochentage: number[];
-  /** Fester Wochentag fuer "woechentlich" (0 = Mo ... 6 = So) */
+  /** Fester Wochentag für "woechentlich" (0 = Mo ... 6 = So) */
   woechentag: number;
 }
 
@@ -24,7 +24,7 @@ export interface PflegeEintrag {
   foto?: string;
   zuletztErledigtAm: string;
   zuletztErledigtVon: string;
-  /** Optionaler Zeitstempel, falls eine bald faellige Aufgabe vorzeitig erledigt wurde */
+  /** Optionaler Zeitstempel, falls eine bald fällige Aufgabe vorzeitig erledigt wurde */
   abgedecktBis?: string;
 }
 
@@ -36,13 +36,13 @@ export interface Zugangscode {
 }
 
 export interface CodeEinstellungen {
-  /** Nach einmaliger Nutzung direkt ungueltig machen */
+  /** Nach einmaliger Nutzung direkt ungültig machen */
   einmalig: boolean;
-  /** Gueltigkeit aller Codes auf 24 Stunden begrenzen */
+  /** Gültigkeit aller Codes auf 24 Stunden begrenzen */
   begrenztAuf24h: boolean;
 }
 
-/** Oeffentliche Benutzerdarstellung fuer API-Antworten (niemals mit Passwort oder Hash). */
+/** Öffentliche Benutzerdarstellung für API-Antworten (niemals mit Passwort oder Hash). */
 export interface BenutzerOeffentlich {
   id: string;
   name: string;
@@ -67,7 +67,7 @@ export interface ListenMitgliedDokument {
   beigetretenAm: string;
 }
 
-/** Fuer API-Antworten mit Name und E-Mail angereichertes Listenmitglied. */
+/** Für API-Antworten mit Name und E-Mail angereichertes Listenmitglied. */
 export interface ListenMitgliedAntwort {
   userId: string;
   name: string;
@@ -76,7 +76,7 @@ export interface ListenMitgliedAntwort {
   beigetretenAm: string;
 }
 
-/** In MongoDB persistiertes Listendokument (Eintraege und Codes eingebettet, Mitglieder referenziert). */
+/** In MongoDB persistiertes Listendokument (Einträge und Codes eingebettet, Mitglieder referenziert). */
 export interface PflegeListeDokument {
   id: string;
   name: string;
@@ -87,7 +87,7 @@ export interface PflegeListeDokument {
   eintraege: PflegeEintrag[];
 }
 
-/** Fuer API-Antworten angereicherte Pflegeliste ohne MongoDB-interne "_id". */
+/** Für API-Antworten angereicherte Pflegeliste ohne MongoDB-interne "_id". */
 export interface PflegeListeAntwort {
   id: string;
   name: string;
@@ -98,7 +98,7 @@ export interface PflegeListeAntwort {
   eintraege: PflegeEintrag[];
 }
 
-/** In MongoDB persistierte Benutzersitzung mit Ablaufdatum fuer TTL-Index. */
+/** In MongoDB persistierte Benutzersitzung mit Ablaufdatum für TTL-Index. */
 export interface SitzungDokument {
   token: string;
   userId: string;
@@ -114,6 +114,6 @@ export interface AufgabenStatus {
   intervallMs: number;
   verbleibendMs: number;
   ueberfaelligMs: number;
-  /** Anteil von 0 bis 1, wie stark der Fortschrittsring gelb gefuellt ist (letzte 10 Std.) */
+  /** Anteil von 0 bis 1, wie stark der Fortschrittsring gelb gefüllt ist (letzte 10 Std.) */
   gelbAnteil: number;
 }

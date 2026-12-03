@@ -7,7 +7,7 @@ interface NeueListeProps {
   onZurueck: () => void;
 }
 
-/** Formular zum Anlegen einer neuen gemeinsamen Pflege-Liste ueber das Nutzermenue. */
+/** Formular zum Anlegen einer neuen gemeinsamen Pflege-Liste über das Nutzermenü. */
 export function NeueListe({ speichert = false, onErstellen, onZurueck }: NeueListeProps) {
   const [name, setName] = useState('');
   const [beschreibung, setBeschreibung] = useState('');

@@ -2,7 +2,6 @@ import type { AufgabenStatus, IntervallConfig, PflegeEintrag } from './types.ts'
 
 export const ZEHN_STUNDEN_MS = 10 * 60 * 60 * 1000;
 export const UEBERFAELLIG_SCHWELLE = 0.15;
-export const WOCHENTAGE_KURZ = ['Mo', 'Di', 'Mi', 'Do', 'Fr', 'Sa', 'So'] as const;
 export const ALLE_WOCHENTAGE = [0, 1, 2, 3, 4, 5, 6];
 
 /** Wandelt Date.getDay() (0 = So) in 0 = Mo ... 6 = So um. */
@@ -15,7 +14,7 @@ export function formatiereUhrzeit(stunde: number, minute: number): string {
   return `${String(stunde).padStart(2, '0')}:${String(minute).padStart(2, '0')}`;
 }
 
-/** Sortiert und bereinigt Uhrzeiten ("HH:MM"), max. 5 Stueck, mindestens 1 Fallback. */
+/** Sortiert und bereinigt Uhrzeiten ("HH:MM"), max. 5 Stück, mindestens 1 Fallback. */
 export function normalisiereUhrzeiten(uhrzeiten: string[]): string[] {
   const gueltig = Array.from(
     new Set(
@@ -93,11 +92,11 @@ function bewerteZeitdifferenz(naechsterTermin: Date, intervallMs: number, jetzt:
 }
 
 /**
- * Berechnet Faelligkeit, Intervalllaenge und Fortschrittsanteil fuer einen Pflegeeintrag.
+ * Berechnet Fälligkeit, Intervalllänge und Fortschrittsanteil für einen Pflegeeintrag.
  * - > 10 Std. verbleibend: "im_plan"
  * - <= 10 Std. verbleibend: "bald_faellig"
- * - faellig bis <= 15% des Intervalls ueberfaellig: "faellig"
- * - > 15% des Intervalls ueberfaellig: "ueberfaellig"
+ * - fällig bis <= 15 % des Intervalls überfällig: "faellig"
+ * - > 15 % des Intervalls überfällig: "ueberfaellig"
  */
 export function berechneAufgabenStatus(eintrag: PflegeEintrag, jetzt: Date = new Date()): AufgabenStatus {
   const erledigtMs = Date.parse(eintrag.zuletztErledigtAm);
@@ -123,12 +122,16 @@ export function berechneAufgabenStatus(eintrag: PflegeEintrag, jetzt: Date = new
     };
   }
 
+  // Liegt im Standard-Rückblick (-14 Tage) kein vorheriger Termin, erweitern wir das Fenster auf 21 Tage,
+  // um auch bei seltenen Intervallen einen realistischen Abstand zum Vorgängertermin zu bestimmen.
   if (trefferIndex === 0) {
     const erweitert = erzeugeTermine(eintrag.intervall, anker, 21, 21);
     trefferIndex = erweitert.findIndex((termin) => termin.getTime() > referenzMs);
     const naechster = erweitert[trefferIndex];
     const vorheriger = trefferIndex > 0 ? erweitert[trefferIndex - 1] : null;
-    const intervallMs = vorheriger ? naechster.getTime() - vorheriger.getTime() : 24 * 60 * 60 * 1000;
+    const intervallMs = vorheriger
+      ? Math.max(60 * 60 * 1000, naechster.getTime() - vorheriger.getTime())
+      : 24 * 60 * 60 * 1000;
     return bewerteZeitdifferenz(naechster, intervallMs, jetzt);
   }
 
@@ -140,8 +143,8 @@ export function berechneAufgabenStatus(eintrag: PflegeEintrag, jetzt: Date = new
 
 /**
  * Aktualisiert einen Eintrag beim Erledigen.
- * Liegt der naechste Termin im 10h-/50%-Fenster, wird er ueber abgedecktBis direkt mit abgedeckt.
- * Bei woechentlichen Aufgaben rollt der Wochentag auf den aktuellen Tag weiter.
+ * Liegt der nächste Termin im 10h-/50%-Fenster, wird er über abgedecktBis direkt mit abgedeckt.
+ * Bei wöchentlichen Aufgaben rollt der Wochentag auf den aktuellen Tag weiter.
  */
 export function markiereEintragErledigt(
   eintrag: PflegeEintrag,

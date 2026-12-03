@@ -7,8 +7,8 @@ interface ZurueckButtonProps {
 }
 
 /**
- * Grosser, ergonomischer Zurueck-Button am unteren Seitenende,
- * damit die einhaendige Bedienung am Smartphone ohne versehentliche Fehltipps gelingt.
+ * Großer, ergonomischer Zurück-Button am unteren Seitenende,
+ * damit die einhändige Bedienung am Smartphone ohne versehentliche Fehltipps gelingt.
  */
 export function ZurueckButton({ onClick, beschriftung = 'Zurück' }: ZurueckButtonProps) {
   return (

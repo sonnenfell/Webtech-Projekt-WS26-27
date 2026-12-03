@@ -1,11 +1,11 @@
-/** Clientseitige Bildvalidierung und kompakte Komprimierung fuer API-Uebertragung und MongoDB. */
+/** Clientseitige Bildvalidierung und kompakte Komprimierung für API-Übertragung und MongoDB. */
 
 export const MAX_BILD_DATEI_BYTES = 5 * 1024 * 1024;
 const ERLAUBTE_TYPEN = new Set(['image/jpeg', 'image/png', 'image/webp']);
 
 /**
- * Liest ein ausgewaehltes Foto ein und verkleinert es bei Bedarf auf max. 900px Breite,
- * damit die Uebertragung an die Web-API und die Speicherung in MongoDB kompakt bleiben.
+ * Liest ein ausgewähltes Foto ein und verkleinert es bei Bedarf auf max. 900px Breite,
+ * damit die Übertragung an die Web-API und die Speicherung in MongoDB kompakt bleiben.
  */
 export async function verarbeiteFotoDatei(datei: File): Promise<string> {
   if (!ERLAUBTE_TYPEN.has(datei.type)) {
@@ -17,7 +17,7 @@ export async function verarbeiteFotoDatei(datei: File): Promise<string> {
 
   const rohDataUrl = await leseDateiAlsDataUrl(datei);
 
-  // Wenn das Bild bereits klein ist (< 250 KB) oder kein Canvas unterstuetzt wird, direkt nutzen
+  // Wenn das Bild bereits klein ist (< 250 KB) oder kein Canvas unterstützt wird, direkt nutzen
   if (rohDataUrl.length < 250_000 || typeof document === 'undefined') {
     return rohDataUrl;
   }

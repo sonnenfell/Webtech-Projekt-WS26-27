@@ -24,7 +24,7 @@ interface PflegeDetailProps {
 
 /**
  * Detailansicht eines Pflege-Eintrags mit Standortfoto, Aufgaben- und Intervallinfos,
- * Bearbeitungs- und Loeschfunktion sowie grossem Zurueck-Button am unteren Ende.
+ * Bearbeitungs- und Löschfunktion sowie großem Zurück-Button am unteren Ende.
  */
 export function PflegeDetail({
   eintrag,
