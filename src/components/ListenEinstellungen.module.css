@@ -3,6 +3,10 @@
   margin: 0 auto;
 }
 
+.fehlerAbstand {
+  margin-bottom: 18px;
+}
+
 .stapel {
   display: grid;
   gap: 20px;

@@ -17,8 +17,8 @@ interface PflegeKarteProps {
 }
 
 /**
- * Einzelne Aufgabenkarte in der Listenuebersicht (Desktop & Mobil).
- * Links oeffnet der Karteninhalt die Detailansicht, rechts liegt der Fortschrittsbutton.
+ * Einzelne Aufgabenkarte in der Listenübersicht (Desktop & Mobil).
+ * Links öffnet der Karteninhalt die Detailansicht, rechts liegt der Fortschrittsbutton.
  */
 export function PflegeKarte({
   eintrag,

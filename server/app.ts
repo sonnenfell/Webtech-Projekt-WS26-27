@@ -10,24 +10,30 @@ export interface AppOptionen {
   allowedOrigins?: string[];
 }
 
-function parseErlaubteOrigins(rohWert: string | undefined): string[] {
-  const quelle = rohWert && rohWert.trim().length > 0 ? rohWert : 'http://localhost:5173';
-  const origins = quelle
-    .split(',')
+const STANDARD_ORIGIN = 'http://localhost:5173';
+
+// Bei credentials: true verweigern Browser ein Wildcard-Origin ("*"); "*" wird daher konsequent verworfen.
+function normalisiereErlaubteOrigins(eintraege: string[]): string[] {
+  const origins = eintraege
     .map((eintrag) => eintrag.trim())
     .filter((eintrag) => eintrag.length > 0 && eintrag !== '*');
 
-  return origins.length > 0 ? origins : ['http://localhost:5173'];
+  return origins.length > 0 ? origins : [STANDARD_ORIGIN];
 }
 
-/** Erstellt und konfiguriert die Express-Web-API-Anwendung fuer PflegeRunde. */
+function parseErlaubteOrigins(rohWert: string | undefined): string[] {
+  const quelle = rohWert && rohWert.trim().length > 0 ? rohWert : STANDARD_ORIGIN;
+  return normalisiereErlaubteOrigins(quelle.split(','));
+}
+
+/** Erstellt und konfiguriert die Express-Web-API-Anwendung für PflegeRunde. */
 export function createApp(store: PflegeStore, options: AppOptionen = {}): Express {
   const app = express();
   app.disable('x-powered-by');
 
   const erlaubteOrigins =
     options.allowedOrigins && options.allowedOrigins.length > 0
-      ? options.allowedOrigins.filter((o) => o.trim().length > 0 && o.trim() !== '*')
+      ? normalisiereErlaubteOrigins(options.allowedOrigins)
       : parseErlaubteOrigins(process.env.FRONTEND_ORIGIN ?? process.env.CORS_ORIGIN);
 
   app.use(
@@ -53,7 +59,7 @@ export function createApp(store: PflegeStore, options: AppOptionen = {}): Expres
   app.use('/api/auth', erstelleAuthRouter(store));
   app.use('/api/listen', erstelleListenRouter(store));
 
-  // 404-Fallback fuer unbekannte API-Endpunkte (Express 5 kompatibel ohne Wildcard-Pfad)
+  // 404-Fallback für unbekannte API-Endpunkte (Express 5 kompatibel ohne Wildcard-Pfad)
   app.use('/api', (req, res) => {
     void req;
     res.status(404).json({ error: 'API-Endpunkt nicht gefunden.' });

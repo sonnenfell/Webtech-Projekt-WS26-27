@@ -1,4 +1,4 @@
-import { useEffect, useState } from 'react';
+import { useEffect, useRef, useState } from 'react';
 import type { Benutzer, CodeEinstellungen, ListenMitglied, PflegeListe } from '../types/pflege';
 import { formatiereRestgueltigkeit, gueltigeCodesFiltern } from '../utils/codes';
 import { BestaetigungsDialog } from './BestaetigungsDialog';
@@ -20,8 +20,8 @@ interface ListenEinstellungenProps {
 
 /**
  * Listeneinstellungen samt rollenbasierter Nutzer- und Zugangsverwaltung:
- * - Verwaltung (admin): Listenname aendern, Mitglieder entfernen, Code-Optionen & Codes verwalten
- * - Regulaeres Mitglied: Nur-Lesen-Ansicht und Moeglichkeit die Liste selbst zu verlassen
+ * - Verwaltung (admin): Listenname ändern, Mitglieder entfernen, Code-Optionen & Codes verwalten
+ * - Reguläres Mitglied: Nur-Lesen-Ansicht und Möglichkeit, die Liste selbst zu verlassen
  */
 export function ListenEinstellungen({
   liste,
@@ -41,6 +41,7 @@ export function ListenEinstellungen({
   const [entfernenKandidat, setEntfernenKandidat] = useState<ListenMitglied | null>(null);
   const [lokalBeschaeftigt, setLokalBeschaeftigt] = useState(false);
   const [jetzt, setJetzt] = useState(() => new Date());
+  const kopiertTimerRef = useRef<number | null>(null);
 
   const aktuelleMitgliedschaft = liste.mitglieder.find(
     (m) => m.userId === aktuellerBenutzer.id,
@@ -49,10 +50,18 @@ export function ListenEinstellungen({
   const anzahlAdmins = liste.mitglieder.filter((m) => m.rolle === 'admin').length;
   const beschaeftigt = speichert || lokalBeschaeftigt;
 
-  // Verbleibende Code-Gueltigkeit regelmaessig aktualisieren
+  // Verbleibende Code-Gültigkeit regelmäßig aktualisieren
   useEffect(() => {
     const timer = window.setInterval(() => setJetzt(new Date()), 30_000);
     return () => window.clearInterval(timer);
+  }, []);
+
+  useEffect(() => {
+    return () => {
+      if (kopiertTimerRef.current !== null) {
+        window.clearTimeout(kopiertTimerRef.current);
+      }
+    };
   }, []);
 
   const gueltigeCodes = gueltigeCodesFiltern(
@@ -87,9 +96,15 @@ export function ListenEinstellungen({
     try {
       await navigator.clipboard.writeText(codeText);
       setKopiertId(codeId);
-      window.setTimeout(() => setKopiertId(''), 2000);
+      if (kopiertTimerRef.current !== null) {
+        window.clearTimeout(kopiertTimerRef.current);
+      }
+      kopiertTimerRef.current = window.setTimeout(() => {
+        setKopiertId('');
+        kopiertTimerRef.current = null;
+      }, 2000);
     } catch {
-      setKopiertId(codeId);
+      // Zwischenablage ist z. B. ohne HTTPS oder Berechtigung nicht verfügbar
     }
   }
 
@@ -100,7 +115,7 @@ export function ListenEinstellungen({
       <h1 className="seiten-titel">Listeneinstellungen</h1>
 
       {fehler && (
-        <p className="formular-fehlerbox" role="alert" style={{ marginBottom: 18 }}>
+        <p className={`formular-fehlerbox ${styles.fehlerAbstand}`} role="alert">
           {fehler}
         </p>
       )}
@@ -155,6 +170,8 @@ export function ListenEinstellungen({
 
           <ul className={styles.mitgliederListe}>
             {liste.mitglieder.map((mitglied) => {
+              // Schutzregeln (analog zum Backend): Eine Liste darf weder verwaist
+              // noch ohne Verwaltungsperson zurückbleiben
               const istLetztesMitglied = liste.mitglieder.length <= 1;
               const istEigenesKonto = mitglied.userId === aktuellerBenutzer.id;
               const istEinzigerAdminMitWeiteren =

@@ -51,7 +51,7 @@ function istObjekt(wert: unknown): wert is Record<string, unknown> {
   return typeof wert === 'object' && wert !== null && !Array.isArray(wert);
 }
 
-/** Validiert Pfad- und ID-Parameter gegen leere Werte, Ueberlaenge und unzulaessige Zeichen. */
+/** Validiert Pfad- und ID-Parameter gegen leere Werte, Überlänge und unzulässige Zeichen. */
 export function validiereIdParameter(wert: unknown, bezeichnung = 'ID'): ValidierungsErgebnis<string> {
   if (typeof wert !== 'string') {
     return { ok: false, fehler: `${bezeichnung} muss eine Zeichenkette sein.` };
@@ -63,7 +63,7 @@ export function validiereIdParameter(wert: unknown, bezeichnung = 'ID'): Validie
   return { ok: true, wert: bereinigt };
 }
 
-/** Validiert Daten fuer die Registrierung eines neuen Benutzerkontos. */
+/** Validiert Daten für die Registrierung eines neuen Benutzerkontos. */
 export function validiereRegistrierung(body: unknown): ValidierungsErgebnis<RegistrierungInput> {
   if (!istObjekt(body)) {
     return { ok: false, fehler: 'Ungültiger Anfragekörper.' };
@@ -219,6 +219,7 @@ export function validiereListeUpdate(body: unknown): ValidierungsErgebnis<ListeU
   return { ok: true, wert: update };
 }
 
+/** Prüft Intervalltyp, 1–5 Uhrzeiten im Format HH:MM sowie die je nach Typ erforderlichen Wochentage. */
 function validiereIntervall(raw: unknown): ValidierungsErgebnis<IntervallConfig> {
   if (!istObjekt(raw)) {
     return { ok: false, fehler: 'Bitte gib ein gültiges Intervall an.' };
@@ -291,6 +292,10 @@ function validiereIntervall(raw: unknown): ValidierungsErgebnis<IntervallConfig>
   };
 }
 
+/**
+ * Erlaubt ausschließlich lokale /images/-Pfade (ohne ".." gegen Path-Traversal) sowie
+ * Base64-Data-URLs für JPEG, PNG oder WebP (kein SVG oder javascript:-Schema gegen XSS).
+ */
 function validiereFoto(raw: unknown): ValidierungsErgebnis<string | undefined> {
   if (raw === undefined || raw === null || raw === '') {
     return { ok: true, wert: undefined };
@@ -419,7 +424,7 @@ export function validiereEintragInput(body: unknown): ValidierungsErgebnis<Eintr
   };
 }
 
-/** Validiert die Zugangscode-Eingabe fuer den Beitritt zu einer Liste. */
+/** Validiert die Zugangscode-Eingabe für den Beitritt zu einer Liste. */
 export function validiereBeitrittCode(body: unknown): ValidierungsErgebnis<string> {
   if (!istObjekt(body)) {
     return { ok: false, fehler: 'Ungültiger Anfragekörper.' };

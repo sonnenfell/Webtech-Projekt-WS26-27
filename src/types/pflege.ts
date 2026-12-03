@@ -1,4 +1,4 @@
-/** Grundlegende Domain-Typen fuer Listen, Aufgaben, Benutzer und Zugangscodes. */
+/** Grundlegende Domain-Typen für Listen, Aufgaben, Benutzer und Zugangscodes. */
 
 export type Kategorie = 'haustier' | 'pflanze';
 
@@ -6,11 +6,11 @@ export type IntervallTyp = 'taeglich' | 'woechentlich' | 'benutzerdefiniert';
 
 export interface IntervallConfig {
   typ: IntervallTyp;
-  /** Uhrzeiten im 24h-Format "HH:MM" (1 bis 5 Eintraege) */
+  /** Uhrzeiten im 24h-Format "HH:MM" (1 bis 5 Einträge) */
   uhrzeiten: string[];
-  /** Aktive Wochentage fuer "benutzerdefiniert" (0 = Mo ... 6 = So) */
+  /** Aktive Wochentage für "benutzerdefiniert" (0 = Mo ... 6 = So) */
   wochentage: number[];
-  /** Fester Wochentag fuer "woechentlich" (0 = Mo ... 6 = So) */
+  /** Fester Wochentag für "wöchentlich" (0 = Mo ... 6 = So) */
   woechentag: number;
 }
 
@@ -24,7 +24,7 @@ export interface PflegeEintrag {
   foto?: string;
   zuletztErledigtAm: string;
   zuletztErledigtVon: string;
-  /** Optionaler Zeitstempel, falls eine bald faellige Aufgabe leicht vorzeitig erledigt wurde */
+  /** Optionaler Zeitstempel, falls eine bald fällige Aufgabe leicht vorzeitig erledigt wurde */
   abgedecktBis?: string;
 }
 
@@ -50,9 +50,9 @@ export interface Zugangscode {
 }
 
 export interface CodeEinstellungen {
-  /** Nach einmaliger Nutzung direkt ungueltig machen */
+  /** Nach einmaliger Nutzung direkt ungültig machen */
   einmalig: boolean;
-  /** Gueltigkeit aller Codes auf 24 Stunden begrenzen */
+  /** Gültigkeit aller Codes auf 24 Stunden begrenzen */
   begrenztAuf24h: boolean;
 }
 
@@ -74,6 +74,6 @@ export interface AufgabenStatus {
   intervallMs: number;
   verbleibendMs: number;
   ueberfaelligMs: number;
-  /** Anteil von 0 bis 1, wie stark der Fortschrittsring gelb gefuellt ist (letzte 10 Std.) */
+  /** Anteil von 0 bis 1, wie stark der Fortschrittsring gelb gefüllt ist (letzte 10 Std.) */
   gelbAnteil: number;
 }

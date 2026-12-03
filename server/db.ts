@@ -47,7 +47,7 @@ export class MongoPflegeStore implements PflegeStore {
     return store;
   }
 
-  /** Legt eindeutige Indizes und den TTL-Index fuer abgelaufene Sitzungen an. */
+  /** Legt eindeutige Indizes und den TTL-Index für abgelaufene Sitzungen an. */
   async erstelleIndizes(): Promise<void> {
     await Promise.all([
       this.benutzerCol.createIndex({ id: 1 }, { unique: true }),
@@ -60,22 +60,18 @@ export class MongoPflegeStore implements PflegeStore {
     ]);
   }
 
-  /** Liefert die zugrunde liegende Db-Instanz (z. B. fuer Integrations-Tests). */
+  /** Liefert die zugrunde liegende Db-Instanz (z. B. für Integrations-Tests). */
   getDb(): Db {
     return this.db;
   }
 
-  /** Schliesst die MongoDB-Verbindung sauber. */
+  /** Schließt die MongoDB-Verbindung sauber. */
   async schliessen(): Promise<void> {
     await this.client.close();
   }
 
   async zaehleBenutzer(): Promise<number> {
     return this.benutzerCol.countDocuments();
-  }
-
-  async findeBenutzerDokumentNachId(id: string): Promise<BenutzerDokument | null> {
-    return this.benutzerCol.findOne({ id }, { projection: { _id: 0 } });
   }
 
   async findeBenutzerOeffentlichNachId(id: string): Promise<BenutzerOeffentlich | null> {
@@ -161,7 +157,7 @@ export class MongoPflegeStore implements PflegeStore {
     );
     if (direkt) return direkt;
 
-    // Fallback fuer eventuell abweichend formatierte Codes
+    // Fallback für eventuell abweichend formatierte Codes
     const kandidaten = await this.listenCol
       .find({ 'zugangscodes.0': { $exists: true } }, { projection: { _id: 0 } })
       .toArray();

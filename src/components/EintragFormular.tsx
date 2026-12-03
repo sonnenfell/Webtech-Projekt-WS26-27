@@ -1,4 +1,4 @@
-import { useState } from 'react';
+import { useRef, useState } from 'react';
 import type { EintragSpeicherEingabe } from '../hooks/usePflegeDaten';
 import type { Benutzer, IntervallConfig, Kategorie, PflegeEintrag } from '../types/pflege';
 import { verarbeiteFotoDatei } from '../utils/bild';
@@ -18,6 +18,7 @@ interface EintragFormularProps {
   onAbbrechen: () => void;
 }
 
+/** Formatiert einen ISO-Zeitstempel in das lokale Format "YYYY-MM-DDTHH:MM" für datetime-local-Inputs. */
 function zuDatetimeLocalWert(iso: string): string {
   const d = new Date(iso);
   if (Number.isNaN(d.getTime())) return '';
@@ -27,7 +28,7 @@ function zuDatetimeLocalWert(iso: string): string {
 
 /**
  * Formular zum Anlegen oder Bearbeiten eines Pflege-Eintrags.
- * Enthaelt getrennte Felder fuer "Aufgabe" und ausklappbares "Intervall"
+ * Enthält getrennte Felder für "Aufgabe" und ausklappbares "Intervall"
  * sowie die manuelle Korrektur von "Zuletzt erledigt am / von" im Bearbeitungsmodus.
  */
 export function EintragFormular({
@@ -56,9 +57,11 @@ export function EintragFormular({
   const [fotoName, setFotoName] = useState(
     eintrag?.foto ? 'Aktuelles Standortfoto' : 'Keine Datei ausgewählt',
   );
-  const [zuletztLokal, setZuletztLokal] = useState(() =>
+  const fotoInputRef = useRef<HTMLInputElement>(null);
+  const [initialesZuletztLokal] = useState(() =>
     zuDatetimeLocalWert(eintrag?.zuletztErledigtAm ?? new Date().toISOString()),
   );
+  const [zuletztLokal, setZuletztLokal] = useState(initialesZuletztLokal);
   const [zuletztVon, setZuletztVon] = useState(
     eintrag?.zuletztErledigtVon ?? aktuellerBenutzer.name,
   );
@@ -113,7 +116,11 @@ export function EintragFormular({
       }
       payload.zuletztErledigtAm = korrigiertesDatum.toISOString();
       payload.zuletztErledigtVon = zuletztVon.trim() || aktuellerBenutzer.name;
-      payload.abgedecktBis = null;
+      // abgedecktBis nur zurücksetzen, wenn der Erledigungszeitpunkt tatsächlich geändert wurde,
+      // damit ein vorzeitig abgedeckter Termin beim Bearbeiten anderer Felder erhalten bleibt
+      if (zuletztLokal !== initialesZuletztLokal) {
+        payload.abgedecktBis = null;
+      }
     }
 
     setFehler('');
@@ -208,6 +215,7 @@ export function EintragFormular({
                 <KameraIcon size={18} />
                 <span>Foto wählen...</span>
                 <input
+                  ref={fotoInputRef}
                   id="eintrag-foto"
                   type="file"
                   accept="image/jpeg,image/png,image/webp"
@@ -235,6 +243,9 @@ export function EintragFormular({
                   onClick={() => {
                     setFoto(undefined);
                     setFotoName('Keine Datei ausgewählt');
+                    if (fotoInputRef.current) {
+                      fotoInputRef.current.value = '';
+                    }
                   }}
                 >
                   Foto entfernen

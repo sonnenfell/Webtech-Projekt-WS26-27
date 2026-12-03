@@ -1,8 +1,10 @@
+/** Einstiegspunkt des PflegeRunde-API-Servers (MongoDB-Verbindung, Seeding und HTTP-Server). */
 import { existsSync } from 'node:fs';
 import { createApp } from './app.ts';
 import { MongoPflegeStore } from './db.ts';
 import { seedWennLeer } from './seed.ts';
 
+// Lokale .env-Datei laden, falls vorhanden (ohne externes dotenv-Paket über Node-Bordmittel).
 if (existsSync('.env')) {
   process.loadEnvFile?.('.env');
 }
@@ -25,6 +27,8 @@ async function starten(): Promise<void> {
     console.log(`PflegeRunde API läuft auf http://localhost:${port}`);
   });
 
+  // Graceful Shutdown: nimmt bei SIGINT/SIGTERM keine neuen Anfragen mehr an und schließt
+  // anschließend die MongoDB-Verbindung sauber.
   let wirdBeendet = false;
   const sauberBeenden = (signal: string) => {
     if (wirdBeendet) return;

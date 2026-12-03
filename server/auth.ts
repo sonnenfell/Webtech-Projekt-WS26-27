@@ -21,14 +21,14 @@ function scryptAsync(passwort: string, salt: string): Promise<Buffer> {
   });
 }
 
-/** Hasht ein Passwort mit scrypt und 16-Byte zufaelligem Salt im Format "${salt}:${hash}". */
+/** Hasht ein Passwort mit scrypt und 16-Byte zufälligem Salt im Format "${salt}:${hash}". */
 export async function hashPasswort(passwort: string): Promise<string> {
   const salt = randomBytes(16).toString('hex');
   const abgeleitet = await scryptAsync(passwort, salt);
   return `${salt}:${abgeleitet.toString('hex')}`;
 }
 
-/** Prueft ein Klartextpasswort zeitkonstant gegen einen gespeicherten scrypt-Hash. */
+/** Prüft ein Klartextpasswort zeitkonstant gegen einen gespeicherten scrypt-Hash. */
 export async function pruefePasswort(passwort: string, passwortHash: string): Promise<boolean> {
   const teile = passwortHash.split(':');
   if (teile.length !== 2) return false;
@@ -49,7 +49,7 @@ export function erzeugeSessionToken(): string {
   return randomBytes(32).toString('hex');
 }
 
-/** Parst den HTTP-Cookie-Header ohne Zusatzpakete in ein Schluessel-Wert-Objekt. */
+/** Parst den HTTP-Cookie-Header ohne Zusatzpakete in ein Schlüssel-Wert-Objekt. */
 export function parseCookies(cookieHeader: string | undefined): Record<string, string> {
   const ergebnis: Record<string, string> = {};
   if (!cookieHeader) return ergebnis;
@@ -69,37 +69,34 @@ export function parseCookies(cookieHeader: string | undefined): Record<string, s
   return ergebnis;
 }
 
+function baueSessionCookieHeader(wert: string, maxAgeSekunden: number): string {
+  const teile = [
+    `${SESSION_COOKIE_NAME}=${wert}`,
+    'HttpOnly',
+    'Path=/',
+    'SameSite=Lax',
+    `Max-Age=${maxAgeSekunden}`,
+  ];
+  if (process.env.NODE_ENV === 'production') {
+    teile.push('Secure');
+  }
+  return teile.join('; ');
+}
+
 /** Setzt das HttpOnly-Session-Cookie auf der HTTP-Antwort. */
 export function setSessionCookie(res: Response, token: string): void {
-  const teile = [
-    `${SESSION_COOKIE_NAME}=${encodeURIComponent(token)}`,
-    'HttpOnly',
-    'Path=/',
-    'SameSite=Lax',
-    `Max-Age=${SESSION_DAUER_SEKUNDEN}`,
-  ];
-  if (process.env.NODE_ENV === 'production') {
-    teile.push('Secure');
-  }
-  res.setHeader('Set-Cookie', teile.join('; '));
+  res.setHeader(
+    'Set-Cookie',
+    baueSessionCookieHeader(encodeURIComponent(token), SESSION_DAUER_SEKUNDEN),
+  );
 }
 
-/** Loescht das Session-Cookie auf der HTTP-Antwort via Max-Age=0. */
+/** Löscht das Session-Cookie auf der HTTP-Antwort via Max-Age=0. */
 export function clearSessionCookie(res: Response): void {
-  const teile = [
-    `${SESSION_COOKIE_NAME}=`,
-    'HttpOnly',
-    'Path=/',
-    'SameSite=Lax',
-    'Max-Age=0',
-  ];
-  if (process.env.NODE_ENV === 'production') {
-    teile.push('Secure');
-  }
-  res.setHeader('Set-Cookie', teile.join('; '));
+  res.setHeader('Set-Cookie', baueSessionCookieHeader('', 0));
 }
 
-/** Entfernt sensible Felder wie passwortHash vor der Ausgabe ueber die API. */
+/** Entfernt sensible Felder wie passwortHash vor der Ausgabe über die API. */
 export function zuOeffentlichemBenutzer(benutzer: BenutzerDokument): BenutzerOeffentlich {
   return {
     id: benutzer.id,
@@ -114,11 +111,11 @@ export function holeAngemeldetenBenutzer(res: Response): BenutzerOeffentlich {
 }
 
 /**
- * Middleware-Factory zur Sitzungspruefung:
+ * Middleware-Factory zur Sitzungsprüfung:
  * - liest das Session-Cookie
- * - prueft gueltige, nicht abgelaufene Sitzung + zugehoerigen Benutzer (ohne passwortHash)
+ * - prüft gültige, nicht abgelaufene Sitzung + zugehörigen Benutzer (ohne passwortHash)
  * - setzt res.locals.benutzer und res.locals.sessionToken
- * - antwortet bei fehlender oder ungueltiger Sitzung mit 401
+ * - antwortet bei fehlender oder ungültiger Sitzung mit 401
  */
 export function erstelleAnmeldungPruefen(store: PflegeStore): RequestHandler {
   return async (req, res, next) => {
@@ -145,6 +142,8 @@ export function erstelleAnmeldungPruefen(store: PflegeStore): RequestHandler {
 
       const benutzer = await store.findeBenutzerOeffentlichNachId(sitzung.userId);
       if (!benutzer) {
+        // Verwaiste Sitzung direkt entfernen, falls das zugehörige Konto nicht mehr existiert.
+        await store.loescheSitzung(token);
         res.status(401).json({ error: 'Anmeldung erforderlich.' });
         return;
       }

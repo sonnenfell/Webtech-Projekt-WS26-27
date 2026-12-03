@@ -21,10 +21,10 @@ const STATUS_KLASSEN: Record<AufgabenStatusTyp, string> = {
 
 /**
  * Runder Fortschrittsbutton an jedem Listeneintrag:
- * - > 10 Std. bis Termin: Ring komplett gruen
+ * - > 10 Std. bis Termin: Ring komplett grün
  * - <= 10 Std. bis Termin: Ring wird zunehmend gelb
- * - faellig: Button selbst wird gelb
- * - > 15% des Intervalls ueberfaellig: Button wird rot
+ * - fällig: Button selbst wird gelb
+ * - > 15% des Intervalls überfällig: Button wird rot
  */
 export function ErledigtButton({
   eintragName,

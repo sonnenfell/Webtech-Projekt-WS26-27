@@ -1,3 +1,8 @@
+/**
+ * REST-Client für das PflegeRunde-Backend.
+ * Nutzt Cookie-basierte Sessions (`credentials: 'include'`); die Basis-URL lässt sich
+ * über `VITE_API_URL` konfigurieren (Standard: `http://localhost:3001`).
+ */
 import type {
   Benutzer,
   CodeEinstellungen,
@@ -44,6 +49,12 @@ export interface ListeUpdateDaten {
   codeEinstellungen?: CodeEinstellungen;
 }
 
+/**
+ * Führt eine JSON-Anfrage gegen die API aus:
+ * - gibt bei HTTP 204 `undefined` zurück
+ * - liest bei Fehlerstatus `{ error }` aus dem Antwort-Body
+ * - wirft `ApiError(0, ...)` bei fehlender Netzwerkverbindung
+ */
 async function anfrage<T>(pfad: string, init?: RequestInit): Promise<T> {
   let antwort: Response;
   try {
@@ -87,6 +98,8 @@ async function anfrage<T>(pfad: string, init?: RequestInit): Promise<T> {
   return daten as T;
 }
 
+// --- Auth ---
+
 export async function holeAktuellenBenutzer(): Promise<Benutzer> {
   const ergebnis = await anfrage<{ benutzer: Benutzer }>('/api/auth/me', {
     method: 'GET',
@@ -120,6 +133,8 @@ export async function abmelden(): Promise<void> {
   });
 }
 
+// --- Listen ---
+
 export async function holeListen(): Promise<PflegeListe[]> {
   return anfrage<PflegeListe[]>('/api/listen', {
     method: 'GET',
@@ -152,6 +167,8 @@ export async function treteListeBei(code: string): Promise<PflegeListe> {
     body: JSON.stringify({ code }),
   });
 }
+
+// --- Einträge ---
 
 export async function erstelleEintrag(
   listeId: string,
@@ -197,6 +214,8 @@ export async function loescheEintrag(listeId: string, eintragId: string): Promis
     },
   );
 }
+
+// --- Codes & Mitglieder ---
 
 export async function generiereCodeApi(listeId: string): Promise<Zugangscode> {
   return anfrage<Zugangscode>(`/api/listen/${encodeURIComponent(listeId)}/codes`, {

@@ -533,14 +533,14 @@ describe('PflegeRunde Frontend (API-Integration)', () => {
     const zweiFelder = screen.getAllByLabelText(/^Uhrzeit \d+$/i) as HTMLInputElement[];
     expect(zweiFelder.map((f) => f.value)).toEqual(['09:00', '12:00']);
 
-    // Bis maximal 5 Zeiten auffuellen
+    // Bis maximal 5 Zeiten auffüllen
     await user.click(plusUhrzeit);
     await user.click(plusUhrzeit);
     await user.click(plusUhrzeit);
     expect(screen.getAllByLabelText(/^Uhrzeit \d+$/i)).toHaveLength(5);
     expect(screen.getByRole('button', { name: 'Maximal 5 Uhrzeiten erreicht' })).toBeDisabled();
 
-    // Benutzerdefiniert zeigt Mo..So standardmaessig aktiv
+    // Benutzerdefiniert zeigt Mo..So standardmäßig aktiv
     await user.selectOptions(screen.getByLabelText('Wiederholung'), 'benutzerdefiniert');
     for (const tag of ['Mo', 'Di', 'Mi', 'Do', 'Fr', 'Sa', 'So']) {
       expect(screen.getByRole('button', { name: tag })).toHaveAttribute('aria-pressed', 'true');
@@ -562,11 +562,11 @@ describe('PflegeRunde Frontend (API-Integration)', () => {
     erstelleMockFetch({ startBenutzer: 'max' });
     render(<App />);
 
-    // 1. Admin (Max) oeffnet Einstellungen
+    // 1. Admin (Max) öffnet Einstellungen
     await user.click(await screen.findByRole('button', { name: /Einstellungen für WG-Haushalt/i }));
     expect(screen.getByRole('heading', { level: 1, name: 'Listeneinstellungen' })).toBeInTheDocument();
 
-    // Listenname aendern
+    // Listenname ändern
     const nameInput = screen.getByLabelText('Name der Liste');
     await user.clear(nameInput);
     await user.type(nameInput, 'WG-Koblenz');
@@ -581,7 +581,7 @@ describe('PflegeRunde Frontend (API-Integration)', () => {
     await user.click(screen.getByRole('button', { name: 'Neuen Zugangscode generieren' }));
     expect(await screen.findByText('NEU4-CODE')).toBeInTheDocument();
 
-    // Mitglied entfernen (mit Bestaetigungsdialog)
+    // Mitglied entfernen (mit Bestätigungsdialog)
     const zeilen = screen.getAllByRole('listitem');
     const lisaZeile = zeilen.find((li) => li.textContent?.includes('lisa@wg-koblenz.de'));
     expect(lisaZeile).toBeDefined();

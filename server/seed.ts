@@ -14,7 +14,7 @@ const DEMO_BENUTZER_VORLAGEN = [
 
 function uhrzeitRelativ(jetzt: Date, stundenOffset: number): { zeit: string; datum: Date } {
   const ziel = new Date(jetzt.getTime() + stundenOffset * 60 * 60 * 1000);
-  // Auf volle 15 Minuten runden, damit die Beispiel-Uhrzeiten natuerlich aussehen
+  // Auf volle 15 Minuten runden, damit die Beispiel-Uhrzeiten natürlich aussehen
   const gerundetMin = Math.round(ziel.getMinutes() / 15) * 15;
   const bereinigt = new Date(
     ziel.getFullYear(),
@@ -47,13 +47,13 @@ export async function erzeugeBeispielBenutzer(jetzt: Date = new Date()): Promise
 
 /**
  * Erstellt die 3 realistischen Beispiellisten mit dynamisch relativ zu `jetzt` berechneten Zeitstempeln,
- * sodass alle Statusfarben (Gruen, Gelb-Verlauf, Gelb faellig, Rot ueberfaellig) sichtbar sind.
+ * sodass alle Statusfarben (Grün, Gelb-Verlauf, Gelb fällig, Rot überfällig) sichtbar sind.
  */
 export function erzeugeBeispielListen(jetzt: Date = new Date()): PflegeListeDokument[] {
   const stdMs = 60 * 60 * 1000;
   const tagMs = 24 * stdMs;
 
-  // Katze Minka: 2x taeglich, vor ~2 Std. gefuettert, naechster Termin in ~12 Std. (> 10 Std. -> gruen)
+  // Katze Minka: 2x täglich, vor ~2 Std. gefüttert, nächster Termin in ~12 Std. (> 10 Std. -> grün)
   const katzeVorher = uhrzeitRelativ(jetzt, -2);
   const katzeNaechste = uhrzeitRelativ(jetzt, 12);
   const katzeZeiten =
@@ -61,26 +61,26 @@ export function erzeugeBeispielListen(jetzt: Date = new Date()): PflegeListeDoku
       ? [katzeVorher.zeit, uhrzeitRelativ(jetzt, 11).zeit]
       : [katzeVorher.zeit, katzeNaechste.zeit];
 
-  // Balkon-Tomaten: 1x taeglich, in ~3.5 Std. faellig -> Ring teilweise gelb
+  // Balkon-Tomaten: 1x täglich, in ~3.5 Std. fällig -> Ring teilweise gelb
   const tomatenNaechste = uhrzeitRelativ(jetzt, 3.5);
   const tomatenZuletzt = new Date(tomatenNaechste.datum.getTime() - tagMs + 10 * 60 * 1000);
 
-  // Goldfisch Bubbles: 1x taeglich, vor ~1 Std. faellig gewesen (< 15% von 24h) -> gelber Button
+  // Goldfisch Bubbles: 1x täglich, vor ~1 Std. fällig gewesen (< 15 % von 24h) -> gelber Button
   const fischFaellig = uhrzeitRelativ(jetzt, -1);
   const fischZuletzt = new Date(fischFaellig.datum.getTime() - tagMs);
 
-  // Monstera: woechentlich, vor 2 Tagen faellig gewesen (> 15% von 7 Tagen) -> roter Button
+  // Monstera: wöchentlich, vor 2 Tagen fällig gewesen (> 15 % von 7 Tagen) -> roter Button
   const monsteraVor2Tagen = new Date(jetzt.getTime() - 2 * tagMs);
   const monsteraSlot = uhrzeitRelativ(monsteraVor2Tagen, 0);
   const monsteraZuletzt = new Date(monsteraSlot.datum.getTime() - 7 * tagMs);
 
-  // Kraeuterbeet: Benutzerdefiniert an bestimmten Wochentagen, in ~6.5 Std. faellig
+  // Kräuterbeet: Benutzerdefiniert an bestimmten Wochentagen, in ~6.5 Std. fällig
   const kraeuterNaechste = uhrzeitRelativ(jetzt, 6.5);
   const naechsterTagIndex = zuDeutschemWochentag(kraeuterNaechste.datum);
   const kraeuterTage = Array.from(new Set([0, 2, 4, 6, naechsterTagIndex])).sort((a, b) => a - b);
   const kraeuterZuletzt = new Date(kraeuterNaechste.datum.getTime() - 20 * stdMs);
 
-  // Buero-Liste Zeiten
+  // Büro-Liste Zeiten
   const bueroMorgen = uhrzeitRelativ(jetzt, 2);
   const bueroVor2h = new Date(jetzt.getTime() - 2 * stdMs);
 

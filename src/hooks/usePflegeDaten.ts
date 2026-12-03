@@ -45,7 +45,7 @@ function speichereAktiveListePraeferenz(listeId: string) {
       window.sessionStorage.removeItem(AKTIVE_LISTE_SESSION_KEY);
     }
   } catch {
-    // sessionStorage kann im Privatmodus eingeschraenkt sein
+    // sessionStorage kann im Privatmodus eingeschränkt sein
   }
 }
 
@@ -68,8 +68,12 @@ export interface RueckgaengigDaten {
 }
 
 /**
- * Zentraler Daten- und API-Hook fuer Authentifizierung, Listen, Eintraege,
- * Zugangscodes, Undo-Unterstuetzung und den minuetlichen Zeit-Ticker.
+ * Zentraler Daten- und API-Hook für Authentifizierung, Listen, Einträge,
+ * Zugangscodes, Undo-Unterstützung und den minütlichen Zeit-Ticker.
+ *
+ * Fehlerbehandlung:
+ * - Hintergrund-/Direktaktionen (Abmelden, Erledigen, Undo, Löschen) schreiben Fehler in `aktionsFehler`.
+ * - Formular-Aktionen werfen Fehler weiter, damit das jeweilige Formular sie direkt am Feld anzeigen kann.
  */
 export function usePflegeDaten() {
   const [aktiverBenutzer, setAktiverBenutzer] = useState<Benutzer | null>(null);
@@ -90,7 +94,27 @@ export function usePflegeDaten() {
     speichereAktiveListePraeferenz(neueId);
   }, []);
 
+  const aktualisiereListeImState = useCallback(
+    (listeId: string, aktualisierer: (liste: PflegeListe) => PflegeListe) => {
+      setListen((vorher) =>
+        vorher.map((l) => (l.id === listeId ? aktualisierer(l) : l)),
+      );
+    },
+    [],
+  );
+
+  const mitSpeicherStatus = useCallback(async <T,>(aktion: () => Promise<T>): Promise<T> => {
+    setSpeichert(true);
+    setAktionsFehler('');
+    try {
+      return await aktion();
+    } finally {
+      setSpeichert(false);
+    }
+  }, []);
+
   useEffect(() => {
+    // Unmount-Guard verhindert State-Updates nach einem Abbruch oder Komponenten-Unmount
     let abgebrochen = false;
 
     async function ladeStartdaten() {
@@ -102,15 +126,14 @@ export function usePflegeDaten() {
 
         setAktiverBenutzer(benutzer);
         setListen(geladeneListen);
-        setAktiveListeId((bisher) => {
-          const gueltig = geladeneListen.some((l) => l.id === bisher)
-            ? bisher
-            : (geladeneListen[0]?.id ?? '');
-          speichereAktiveListePraeferenz(gueltig);
-          return gueltig;
-        });
+        const bisher = leseAktiveListePraeferenz();
+        const gueltig = geladeneListen.some((l) => l.id === bisher)
+          ? bisher
+          : (geladeneListen[0]?.id ?? '');
+        aktualisiereAktiveListeId(gueltig);
       } catch (err) {
         if (abgebrochen) return;
+        // HTTP 401 bedeutet hier schlicht "nicht angemeldet" und ist kein Verbindungsfehler
         if (err instanceof ApiError && err.status === 401) {
           setAktiverBenutzer(null);
           setListen([]);
@@ -136,6 +159,7 @@ export function usePflegeDaten() {
     };
   }, [ladeVersuch, aktualisiereAktiveListeId]);
 
+  // Minütlicher Ticker hält Fälligkeitsstatus und Fortschrittsringe live aktuell
   useEffect(() => {
     const timer = window.setInterval(() => setJetzt(new Date()), 60_000);
     return () => window.clearInterval(timer);
@@ -160,13 +184,6 @@ export function usePflegeDaten() {
     setAktionsFehler('');
   }, []);
 
-  const listeWaehlen = useCallback(
-    (listeId: string) => {
-      aktualisiereAktiveListeId(listeId);
-    },
-    [aktualisiereAktiveListeId],
-  );
-
   const findeEintragMitListe = useCallback(
     (eintragId: string): { eintrag: PflegeEintrag; liste: PflegeListe } | null => {
       if (aktiveListe) {
@@ -183,10 +200,8 @@ export function usePflegeDaten() {
   );
 
   const benutzerAnmelden = useCallback(
-    async (kennung: string, passwort: string): Promise<Benutzer> => {
-      setSpeichert(true);
-      setAktionsFehler('');
-      try {
+    async (kennung: string, passwort: string): Promise<Benutzer> =>
+      mitSpeicherStatus(async () => {
         const benutzer = await anmelden(kennung, passwort);
         const geladeneListen = await holeListen();
         setAktiverBenutzer(benutzer);
@@ -195,18 +210,13 @@ export function usePflegeDaten() {
         setRueckgaengigDaten(null);
         setMeldung(`Angemeldet als ${benutzer.name}.`);
         return benutzer;
-      } finally {
-        setSpeichert(false);
-      }
-    },
-    [aktualisiereAktiveListeId],
+      }),
+    [aktualisiereAktiveListeId, mitSpeicherStatus],
   );
 
   const benutzerRegistrieren = useCallback(
-    async (name: string, email: string, passwort: string): Promise<Benutzer> => {
-      setSpeichert(true);
-      setAktionsFehler('');
-      try {
+    async (name: string, email: string, passwort: string): Promise<Benutzer> =>
+      mitSpeicherStatus(async () => {
         const neuerBenutzer = await registrieren(name, email, passwort);
         setAktiverBenutzer(neuerBenutzer);
         setListen([]);
@@ -214,29 +224,24 @@ export function usePflegeDaten() {
         setRueckgaengigDaten(null);
         setMeldung(`Konto für ${neuerBenutzer.name} erstellt.`);
         return neuerBenutzer;
-      } finally {
-        setSpeichert(false);
-      }
-    },
-    [aktualisiereAktiveListeId],
+      }),
+    [aktualisiereAktiveListeId, mitSpeicherStatus],
   );
 
   const benutzerAbmelden = useCallback(async () => {
-    setSpeichert(true);
-    setAktionsFehler('');
-    try {
-      await abmelden();
-      setAktiverBenutzer(null);
-      setListen([]);
-      aktualisiereAktiveListeId('');
-      setRueckgaengigDaten(null);
-      setMeldung('Du wurdest abgemeldet.');
-    } catch (err) {
-      setAktionsFehler(fehlerTextAusUnknown(err, 'Abmeldung fehlgeschlagen.'));
-    } finally {
-      setSpeichert(false);
-    }
-  }, [aktualisiereAktiveListeId]);
+    await mitSpeicherStatus(async () => {
+      try {
+        await abmelden();
+        setAktiverBenutzer(null);
+        setListen([]);
+        aktualisiereAktiveListeId('');
+        setRueckgaengigDaten(null);
+        setMeldung('Du wurdest abgemeldet.');
+      } catch (err) {
+        setAktionsFehler(fehlerTextAusUnknown(err, 'Abmeldung fehlgeschlagen.'));
+      }
+    });
+  }, [aktualisiereAktiveListeId, mitSpeicherStatus]);
 
   const erledigtMarkieren = useCallback(
     async (eintragId: string, zielListeId?: string) => {
@@ -247,72 +252,55 @@ export function usePflegeDaten() {
       const bisher = liste.eintraege.find((e) => e.id === eintragId);
       if (!bisher) return;
 
-      setSpeichert(true);
-      setAktionsFehler('');
-      try {
-        const aktualisiert = await markiereErledigtApi(liste.id, eintragId);
-        setListen((vorher) =>
-          vorher.map((l) =>
-            l.id === liste.id
-              ? {
-                  ...l,
-                  eintraege: l.eintraege.map((e) => (e.id === eintragId ? aktualisiert : e)),
-                }
-              : l,
-          ),
-        );
-        setRueckgaengigDaten({ listeId: liste.id, eintrag: bisher });
-        setMeldung(`${bisher.name} als erledigt markiert.`);
-      } catch (err) {
-        setAktionsFehler(
-          fehlerTextAusUnknown(err, 'Aufgabe konnte nicht als erledigt markiert werden.'),
-        );
-      } finally {
-        setSpeichert(false);
-      }
+      await mitSpeicherStatus(async () => {
+        try {
+          const aktualisiert = await markiereErledigtApi(liste.id, eintragId);
+          aktualisiereListeImState(liste.id, (l) => ({
+            ...l,
+            eintraege: l.eintraege.map((e) => (e.id === eintragId ? aktualisiert : e)),
+          }));
+          setRueckgaengigDaten({ listeId: liste.id, eintrag: bisher });
+          setMeldung(`${bisher.name} als erledigt markiert.`);
+        } catch (err) {
+          setAktionsFehler(
+            fehlerTextAusUnknown(err, 'Aufgabe konnte nicht als erledigt markiert werden.'),
+          );
+        }
+      });
     },
-    [aktiverBenutzer, aktiveListe, listen],
+    [aktiverBenutzer, aktiveListe, aktualisiereListeImState, listen, mitSpeicherStatus],
   );
 
+  // Stellt den vorherigen Zustand eines erledigten Eintrags per PUT auf dem Server wieder her
   const rueckgaengigMachen = useCallback(async () => {
     if (!rueckgaengigDaten) return;
     const { listeId, eintrag } = rueckgaengigDaten;
 
-    setSpeichert(true);
-    setAktionsFehler('');
-    try {
-      const updateDaten: EintragUpdateDaten = {
-        name: eintrag.name,
-        kategorie: eintrag.kategorie,
-        standort: eintrag.standort,
-        aufgabe: eintrag.aufgabe,
-        intervall: eintrag.intervall,
-        foto: eintrag.foto,
-        zuletztErledigtAm: eintrag.zuletztErledigtAm,
-        zuletztErledigtVon: eintrag.zuletztErledigtVon,
-        abgedecktBis: eintrag.abgedecktBis ?? null,
-      };
-      const wiederhergestellt = await aktualisiereEintrag(listeId, eintrag.id, updateDaten);
-      setListen((vorher) =>
-        vorher.map((l) =>
-          l.id === listeId
-            ? {
-                ...l,
-                eintraege: l.eintraege.map((e) =>
-                  e.id === eintrag.id ? wiederhergestellt : e,
-                ),
-              }
-            : l,
-        ),
-      );
-      setRueckgaengigDaten(null);
-      setMeldung(`Markierung für ${eintrag.name} zurückgesetzt.`);
-    } catch (err) {
-      setAktionsFehler(fehlerTextAusUnknown(err, 'Rückgängig machen fehlgeschlagen.'));
-    } finally {
-      setSpeichert(false);
-    }
-  }, [rueckgaengigDaten]);
+    await mitSpeicherStatus(async () => {
+      try {
+        const updateDaten: EintragUpdateDaten = {
+          name: eintrag.name,
+          kategorie: eintrag.kategorie,
+          standort: eintrag.standort,
+          aufgabe: eintrag.aufgabe,
+          intervall: eintrag.intervall,
+          foto: eintrag.foto,
+          zuletztErledigtAm: eintrag.zuletztErledigtAm,
+          zuletztErledigtVon: eintrag.zuletztErledigtVon,
+          abgedecktBis: eintrag.abgedecktBis ?? null,
+        };
+        const wiederhergestellt = await aktualisiereEintrag(listeId, eintrag.id, updateDaten);
+        aktualisiereListeImState(listeId, (l) => ({
+          ...l,
+          eintraege: l.eintraege.map((e) => (e.id === eintrag.id ? wiederhergestellt : e)),
+        }));
+        setRueckgaengigDaten(null);
+        setMeldung(`Markierung für ${eintrag.name} zurückgesetzt.`);
+      } catch (err) {
+        setAktionsFehler(fehlerTextAusUnknown(err, 'Rückgängig machen fehlgeschlagen.'));
+      }
+    });
+  }, [aktualisiereListeImState, mitSpeicherStatus, rueckgaengigDaten]);
 
   const eintragSpeichern = useCallback(
     async (daten: EintragSpeicherEingabe, zielListeId?: string): Promise<PflegeEintrag> => {
@@ -321,9 +309,7 @@ export function usePflegeDaten() {
         throw new ApiError(400, 'Keine aktive Liste ausgewählt.');
       }
 
-      setSpeichert(true);
-      setAktionsFehler('');
-      try {
+      return mitSpeicherStatus(async () => {
         if (daten.id) {
           const updateDaten: EintragUpdateDaten = {
             name: daten.name,
@@ -334,21 +320,13 @@ export function usePflegeDaten() {
             foto: daten.foto,
             zuletztErledigtAm: daten.zuletztErledigtAm,
             zuletztErledigtVon: daten.zuletztErledigtVon,
-            abgedecktBis: daten.abgedecktBis ?? null,
+            abgedecktBis: daten.abgedecktBis,
           };
           const aktualisiert = await aktualisiereEintrag(listeId, daten.id, updateDaten);
-          setListen((vorher) =>
-            vorher.map((l) =>
-              l.id === listeId
-                ? {
-                    ...l,
-                    eintraege: l.eintraege.map((e) =>
-                      e.id === aktualisiert.id ? aktualisiert : e,
-                    ),
-                  }
-                : l,
-            ),
-          );
+          aktualisiereListeImState(listeId, (l) => ({
+            ...l,
+            eintraege: l.eintraege.map((e) => (e.id === aktualisiert.id ? aktualisiert : e)),
+          }));
           setMeldung('Änderungen gespeichert.');
           return aktualisiert;
         }
@@ -362,18 +340,15 @@ export function usePflegeDaten() {
           ...(daten.foto ? { foto: daten.foto } : {}),
         };
         const erstellt = await erstelleEintrag(listeId, neuDaten);
-        setListen((vorher) =>
-          vorher.map((l) =>
-            l.id === listeId ? { ...l, eintraege: [erstellt, ...l.eintraege] } : l,
-          ),
-        );
+        aktualisiereListeImState(listeId, (l) => ({
+          ...l,
+          eintraege: [erstellt, ...l.eintraege],
+        }));
         setMeldung(`${erstellt.name} wurde hinzugefügt.`);
         return erstellt;
-      } finally {
-        setSpeichert(false);
-      }
+      });
     },
-    [aktiverBenutzer, aktiveListe],
+    [aktiverBenutzer, aktiveListe, aktualisiereListeImState, mitSpeicherStatus],
   );
 
   const eintragLoeschen = useCallback(
@@ -384,51 +359,39 @@ export function usePflegeDaten() {
       if (!aktiverBenutzer || !liste) return false;
       const ziel = liste.eintraege.find((e) => e.id === eintragId);
 
-      setSpeichert(true);
-      setAktionsFehler('');
-      try {
-        await loescheEintrag(liste.id, eintragId);
-        setListen((vorher) =>
-          vorher.map((l) =>
-            l.id === liste.id
-              ? { ...l, eintraege: l.eintraege.filter((e) => e.id !== eintragId) }
-              : l,
-          ),
-        );
-        setMeldung(`${ziel?.name ?? 'Eintrag'} wurde gelöscht.`);
-        return true;
-      } catch (err) {
-        setAktionsFehler(fehlerTextAusUnknown(err, 'Eintrag konnte nicht gelöscht werden.'));
-        return false;
-      } finally {
-        setSpeichert(false);
-      }
+      return mitSpeicherStatus(async () => {
+        try {
+          await loescheEintrag(liste.id, eintragId);
+          aktualisiereListeImState(liste.id, (l) => ({
+            ...l,
+            eintraege: l.eintraege.filter((e) => e.id !== eintragId),
+          }));
+          setMeldung(`${ziel?.name ?? 'Eintrag'} wurde gelöscht.`);
+          return true;
+        } catch (err) {
+          setAktionsFehler(fehlerTextAusUnknown(err, 'Eintrag konnte nicht gelöscht werden.'));
+          return false;
+        }
+      });
     },
-    [aktiverBenutzer, aktiveListe, listen],
+    [aktiverBenutzer, aktiveListe, aktualisiereListeImState, listen, mitSpeicherStatus],
   );
 
   const neueListeErstellen = useCallback(
-    async (name: string, beschreibung: string): Promise<PflegeListe> => {
-      setSpeichert(true);
-      setAktionsFehler('');
-      try {
+    async (name: string, beschreibung: string): Promise<PflegeListe> =>
+      mitSpeicherStatus(async () => {
         const neueListe = await erstelleListe(name, beschreibung || undefined);
         setListen((vorher) => [...vorher, neueListe]);
         aktualisiereAktiveListeId(neueListe.id);
         setMeldung(`Liste "${neueListe.name}" wurde erstellt.`);
         return neueListe;
-      } finally {
-        setSpeichert(false);
-      }
-    },
-    [aktualisiereAktiveListeId],
+      }),
+    [aktualisiereAktiveListeId, mitSpeicherStatus],
   );
 
   const listeBeitreten = useCallback(
-    async (code: string): Promise<PflegeListe> => {
-      setSpeichert(true);
-      setAktionsFehler('');
-      try {
+    async (code: string): Promise<PflegeListe> =>
+      mitSpeicherStatus(async () => {
         const beigetreteneListe = await treteListeBei(code);
         setListen((vorher) => {
           const existiert = vorher.some((l) => l.id === beigetreteneListe.id);
@@ -439,74 +402,56 @@ export function usePflegeDaten() {
         aktualisiereAktiveListeId(beigetreteneListe.id);
         setMeldung(`Du bist der Liste "${beigetreteneListe.name}" beigetreten.`);
         return beigetreteneListe;
-      } finally {
-        setSpeichert(false);
-      }
-    },
-    [aktualisiereAktiveListeId],
+      }),
+    [aktualisiereAktiveListeId, mitSpeicherStatus],
   );
 
-  const listenNameSpeichern = useCallback(async (listeId: string, neuerName: string) => {
-    setSpeichert(true);
-    setAktionsFehler('');
-    try {
-      const aktualisiert = await aktualisiereListe(listeId, { name: neuerName });
-      setListen((vorher) => vorher.map((l) => (l.id === listeId ? aktualisiert : l)));
-    } finally {
-      setSpeichert(false);
-    }
-  }, []);
+  const listenNameSpeichern = useCallback(
+    async (listeId: string, neuerName: string) =>
+      mitSpeicherStatus(async () => {
+        const aktualisiert = await aktualisiereListe(listeId, { name: neuerName });
+        aktualisiereListeImState(listeId, () => aktualisiert);
+      }),
+    [aktualisiereListeImState, mitSpeicherStatus],
+  );
 
   const codeEinstellungenAendern = useCallback(
-    async (listeId: string, einstellungen: CodeEinstellungen) => {
-      setSpeichert(true);
-      setAktionsFehler('');
-      try {
+    async (listeId: string, einstellungen: CodeEinstellungen) =>
+      mitSpeicherStatus(async () => {
         const aktualisiert = await aktualisiereListe(listeId, {
           codeEinstellungen: einstellungen,
         });
-        setListen((vorher) => vorher.map((l) => (l.id === listeId ? aktualisiert : l)));
-      } finally {
-        setSpeichert(false);
-      }
-    },
-    [],
+        aktualisiereListeImState(listeId, () => aktualisiert);
+      }),
+    [aktualisiereListeImState, mitSpeicherStatus],
   );
 
-  const codeGenerieren = useCallback(async (listeId: string): Promise<Zugangscode> => {
-    setSpeichert(true);
-    setAktionsFehler('');
-    try {
-      const neuerCode = await generiereCodeApi(listeId);
-      setListen((vorher) =>
-        vorher.map((l) =>
-          l.id === listeId ? { ...l, zugangscodes: [neuerCode, ...l.zugangscodes] } : l,
-        ),
-      );
-      setMeldung(`Neuer Zugangscode ${neuerCode.code} erstellt.`);
-      return neuerCode;
-    } finally {
-      setSpeichert(false);
-    }
-  }, []);
+  const codeGenerieren = useCallback(
+    async (listeId: string): Promise<Zugangscode> =>
+      mitSpeicherStatus(async () => {
+        const neuerCode = await generiereCodeApi(listeId);
+        aktualisiereListeImState(listeId, (l) => ({
+          ...l,
+          zugangscodes: [neuerCode, ...l.zugangscodes],
+        }));
+        setMeldung(`Neuer Zugangscode ${neuerCode.code} erstellt.`);
+        return neuerCode;
+      }),
+    [aktualisiereListeImState, mitSpeicherStatus],
+  );
 
-  const codeEntfernen = useCallback(async (listeId: string, codeId: string) => {
-    setSpeichert(true);
-    setAktionsFehler('');
-    try {
-      await loescheCodeApi(listeId, codeId);
-      setListen((vorher) =>
-        vorher.map((l) =>
-          l.id === listeId
-            ? { ...l, zugangscodes: l.zugangscodes.filter((c) => c.id !== codeId) }
-            : l,
-        ),
-      );
-      setMeldung('Zugangscode wurde entfernt und ist ab sofort ungültig.');
-    } finally {
-      setSpeichert(false);
-    }
-  }, []);
+  const codeEntfernen = useCallback(
+    async (listeId: string, codeId: string) =>
+      mitSpeicherStatus(async () => {
+        await loescheCodeApi(listeId, codeId);
+        aktualisiereListeImState(listeId, (l) => ({
+          ...l,
+          zugangscodes: l.zugangscodes.filter((c) => c.id !== codeId),
+        }));
+        setMeldung('Zugangscode wurde entfernt und ist ab sofort ungültig.');
+      }),
+    [aktualisiereListeImState, mitSpeicherStatus],
+  );
 
   const mitgliedEntfernen = useCallback(
     async (listeId: string, userId: string): Promise<{ selbstVerlassen: boolean }> => {
@@ -516,9 +461,7 @@ export function usePflegeDaten() {
       const zielListe = listen.find((l) => l.id === listeId);
       const entferntesMitglied = zielListe?.mitglieder.find((m) => m.userId === userId);
 
-      setSpeichert(true);
-      setAktionsFehler('');
-      try {
+      return mitSpeicherStatus(async () => {
         await entferneMitgliedApi(listeId, userId);
 
         if (userId === aktiverBenutzer.id) {
@@ -529,20 +472,15 @@ export function usePflegeDaten() {
           return { selbstVerlassen: true };
         }
 
-        setListen((vorher) =>
-          vorher.map((l) =>
-            l.id === listeId
-              ? { ...l, mitglieder: l.mitglieder.filter((m) => m.userId !== userId) }
-              : l,
-          ),
-        );
+        aktualisiereListeImState(listeId, (l) => ({
+          ...l,
+          mitglieder: l.mitglieder.filter((m) => m.userId !== userId),
+        }));
         setMeldung(`${entferntesMitglied?.name ?? 'Mitglied'} wurde aus der Liste entfernt.`);
         return { selbstVerlassen: false };
-      } finally {
-        setSpeichert(false);
-      }
+      });
     },
-    [aktiverBenutzer, aktualisiereAktiveListeId, listen],
+    [aktiverBenutzer, aktualisiereAktiveListeId, aktualisiereListeImState, listen, mitSpeicherStatus],
   );
 
   return {
@@ -559,7 +497,7 @@ export function usePflegeDaten() {
     erneutLaden,
     meldungenZuruecksetzen,
     aktionsFehlerSchliessen,
-    listeWaehlen,
+    listeWaehlen: aktualisiereAktiveListeId,
     findeEintragMitListe,
     benutzerAnmelden,
     benutzerRegistrieren,

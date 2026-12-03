@@ -15,7 +15,7 @@ export function formatiereUhrzeit(stunde: number, minute: number): string {
   return `${String(stunde).padStart(2, '0')}:${String(minute).padStart(2, '0')}`;
 }
 
-/** Sortiert und bereinigt Uhrzeiten ("HH:MM"), max. 5 Stueck, mindestens 1 Fallback. */
+/** Sortiert und bereinigt Uhrzeiten ("HH:MM"), max. 5 Stück, mindestens 1 Fallback. */
 export function normalisiereUhrzeiten(uhrzeiten: string[]): string[] {
   const gueltig = Array.from(
     new Set(
@@ -54,11 +54,11 @@ function erzeugeTermine(config: IntervallConfig, anker: Date, tageZurueck: numbe
 }
 
 /**
- * Berechnet Faelligkeit, Intervalllaenge und Fortschrittsanteil fuer den Erledigt-Button.
- * - > 10 Std. verbleibend: komplett gruen ("im_plan")
+ * Berechnet Fälligkeit, Intervalllänge und Fortschrittsanteil für den Erledigt-Button.
+ * - > 10 Std. verbleibend: komplett grün ("im_plan")
  * - <= 10 Std. verbleibend: zunehmender Gelbanteil im Ring ("bald_faellig")
- * - fällig bis <= 15% des Intervalls ueberfaellig: gelb ("faellig")
- * - > 15% des Intervalls ueberfaellig: rot ("ueberfaellig")
+ * - fällig bis <= 15% des Intervalls überfällig: gelb ("faellig")
+ * - > 15% des Intervalls überfällig: rot ("ueberfaellig")
  */
 export function berechneAufgabenStatus(eintrag: PflegeEintrag, jetzt: Date = new Date()): AufgabenStatus {
   const erledigtMs = Date.parse(eintrag.zuletztErledigtAm);
@@ -69,7 +69,7 @@ export function berechneAufgabenStatus(eintrag: PflegeEintrag, jetzt: Date = new
   );
   const anker = new Date(referenzMs);
 
-  // Genuegend Tage vor und nach dem Anker abdecken (auch fuer woechentliche Aufgaben)
+  // Genügend Tage vor und nach dem Anker abdecken (auch für wöchentliche Aufgaben)
   const termine = erzeugeTermine(eintrag.intervall, anker, 14, 21);
   let trefferIndex = termine.findIndex((termin) => termin.getTime() > referenzMs);
 
@@ -86,7 +86,7 @@ export function berechneAufgabenStatus(eintrag: PflegeEintrag, jetzt: Date = new
     };
   }
 
-  // Sicherstellen, dass auch ein Vorgaengertermin fuer die Intervalllaenge existiert
+  // Sicherstellen, dass auch ein Vorgängertermin für die Intervalllänge existiert
   if (trefferIndex === 0) {
     const erweitert = erzeugeTermine(eintrag.intervall, anker, 21, 21);
     trefferIndex = erweitert.findIndex((termin) => termin.getTime() > referenzMs);
@@ -144,7 +144,7 @@ function bewerteZeitdifferenz(naechsterTermin: Date, intervallMs: number, jetzt:
 /**
  * Erstellt die aktualisierten Felder beim Klick auf "Erledigt" / "Erledigen".
  * Wenn die Aufgabe bereits im gelben Fortschrittsfenster (<= 10 Std. bzw. <= 50% des Intervalls)
- * faellig wird, gilt der naechste unmittelbar bevorstehende Termin direkt mit als abgedeckt.
+ * fällig wird, gilt der nächste unmittelbar bevorstehende Termin direkt mit als abgedeckt.
  */
 export function markiereEintragErledigt(
   eintrag: PflegeEintrag,
@@ -216,7 +216,7 @@ function formatiereDauerKurz(ms: number): string {
   return tage === 1 ? '1 Tag' : `${tage} Tagen`;
 }
 
-/** Beschreibt wann die Aufgabe wieder faellig ist oder wie lange sie ueberfaellig ist. */
+/** Beschreibt, wann die Aufgabe wieder fällig ist oder wie lange sie überfällig ist. */
 export function formatiereNaechstenTermin(status: AufgabenStatus, jetzt: Date = new Date()): string {
   if (status.typ === 'ueberfaellig' || status.typ === 'faellig') {
     if (status.ueberfaelligMs < 60 * 1000) {

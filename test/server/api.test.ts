@@ -1,7 +1,7 @@
 // @vitest-environment node
 import type { AddressInfo } from 'node:net';
 import type { Server } from 'node:http';
-import { afterAll, beforeAll, beforeEach, describe, expect, it } from 'vitest';
+import { afterAll, beforeEach, describe, expect, it } from 'vitest';
 import { createApp } from '../../server/app.ts';
 import { hashPasswort, pruefePasswort, SESSION_COOKIE_NAME } from '../../server/auth.ts';
 import { DEMO_PASSWORT, seedWennLeer } from '../../server/seed.ts';
@@ -51,10 +51,6 @@ describe('PflegeRunde Web-API (In-Memory)', () => {
     expect(res.status).toBe(200);
     return extrahiereCookiePaar(res);
   }
-
-  beforeAll(async () => {
-    await starteTestServer();
-  });
 
   afterAll(async () => {
     await stoppeTestServer();
