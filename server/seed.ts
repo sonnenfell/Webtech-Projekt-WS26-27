@@ -310,6 +310,15 @@ export function erzeugeBeispielListen(jetzt: Date = new Date()): PflegeListeDoku
   ];
 }
 
+function istDuplikatFehler(fehler: unknown): boolean {
+  return (
+    typeof fehler === 'object' &&
+    fehler !== null &&
+    'code' in fehler &&
+    (fehler as { code?: unknown }).code === 11000
+  );
+}
+
 /** Legt die Demo-Benutzer und Beispiellisten nur an, wenn beide Collections leer sind. */
 export async function seedWennLeer(store: PflegeStore, jetzt: Date = new Date()): Promise<boolean> {
   const [anzahlBenutzer, anzahlListen] = await Promise.all([
@@ -321,15 +330,27 @@ export async function seedWennLeer(store: PflegeStore, jetzt: Date = new Date())
     return false;
   }
 
+  let etwasAngelegt = false;
+
   const benutzer = await erzeugeBeispielBenutzer(jetzt);
   for (const konto of benutzer) {
-    await store.erstelleBenutzer(konto);
+    try {
+      await store.erstelleBenutzer(konto);
+      etwasAngelegt = true;
+    } catch (fehler) {
+      if (!istDuplikatFehler(fehler)) throw fehler;
+    }
   }
 
   const listen = erzeugeBeispielListen(jetzt);
   for (const liste of listen) {
-    await store.erstelleListe(liste);
+    try {
+      await store.erstelleListe(liste);
+      etwasAngelegt = true;
+    } catch (fehler) {
+      if (!istDuplikatFehler(fehler)) throw fehler;
+    }
   }
 
-  return true;
+  return etwasAngelegt;
 }
