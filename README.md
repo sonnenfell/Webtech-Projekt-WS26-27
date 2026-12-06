@@ -91,7 +91,7 @@ docker run -d --name frontend --network pflegerunde-netz -p 8080:80 pflegerunde-
 
 - **Schlanke Images**: `Dockerfile.frontend` nutzt einen Multi-Stage-Build (`node:26-alpine` → `nginx:stable-alpine`), sodass Build-Tools und `node_modules` nicht im Laufzeit-Image landen. `Dockerfile.api` installiert nur Produktionsabhängigkeiten (`npm ci --omit=dev`), schließt über `.dockerignore` unnötige Verzeichnisse sowie `.env`-Dateien aus und läuft als Nicht-Root-User (`USER node`).
 - **nginx-Frontend (`nginx/frontend.conf`)**: `try_files` für Client-Routing ohne 404 beim Neuladen, `gzip`-Komprimierung (Green-Software-Pattern) sowie `Cache-Control: public, max-age=31536000, immutable` auf gehashte `/assets/`-Dateien bei `no-cache` für `index.html`.
-- **nginx-Load-Balancer (`nginx/api.conf`)**: `client_max_body_size 2m` abgestimmt auf das 2-MB-JSON-Limit der API für komprimierte Standortfotos.
+- **nginx-Load-Balancer (`nginx/api.conf`)**: Dynamische Docker-DNS-Auflösung (`resolver 127.0.0.11` mit `zone` und `resolve`) für skalierte bzw. neu gestartete API-Replikas ohne Neustart von `nginx` sowie `client_max_body_size 2m` abgestimmt auf das 2-MB-JSON-Limit der API für komprimierte Standortfotos.
 
 ## Lokale Einrichtung und Start
 
