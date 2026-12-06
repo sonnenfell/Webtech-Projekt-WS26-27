@@ -1,0 +1,17 @@
+# Produktions-Image für die PflegeRunde Express-Web-API (Node.js 26 auf Alpine Linux)
+FROM node:26-alpine
+
+WORKDIR /app
+
+# Abhängigkeiten vor dem Quellcode installieren (optimales Layer-Caching, ohne devDependencies für kleines Image)
+COPY package.json package-lock.json ./
+RUN npm ci --omit=dev
+
+COPY server ./server
+
+# Nicht-Root-Benutzer aus dem offiziellen Node-Image nutzen
+USER node
+
+EXPOSE 3001
+
+CMD ["node", "server/server.ts"]

@@ -103,6 +103,92 @@ describe('PflegeRunde Web-API (In-Memory)', () => {
       });
       expect(zuGross.status).toBe(413);
     });
+
+    it('nutzt CORS_ORIGIN-Fallback auch wenn FRONTEND_ORIGIN fehlt oder leer ist', async () => {
+      const vorherFrontend = process.env.FRONTEND_ORIGIN;
+      const vorherCors = process.env.CORS_ORIGIN;
+      let tempServer: Server | undefined;
+
+      try {
+        process.env.FRONTEND_ORIGIN = '';
+        process.env.CORS_ORIGIN = 'http://localhost:8080';
+        const envApp = createApp(store);
+        await new Promise<void>((resolve) => {
+          tempServer = envApp.listen(0, '127.0.0.1', () => resolve());
+        });
+        const adresse = tempServer!.address() as AddressInfo;
+        const envUrl = `http://127.0.0.1:${adresse.port}`;
+
+        const erlaubt = await fetch(`${envUrl}/api/health`, {
+          headers: { Origin: 'http://localhost:8080' },
+        });
+        expect(erlaubt.headers.get('access-control-allow-origin')).toBe('http://localhost:8080');
+        expect(erlaubt.headers.get('access-control-allow-credentials')).toBe('true');
+
+        delete process.env.FRONTEND_ORIGIN;
+        const envAppUnset = createApp(store);
+        await new Promise<void>((resolve) => {
+          tempServer!.close(() => {
+            tempServer = envAppUnset.listen(0, '127.0.0.1', () => resolve());
+          });
+        });
+        const adresseUnset = tempServer!.address() as AddressInfo;
+        const erlaubtUnset = await fetch(`http://127.0.0.1:${adresseUnset.port}/api/health`, {
+          headers: { Origin: 'http://localhost:8080' },
+        });
+        expect(erlaubtUnset.headers.get('access-control-allow-origin')).toBe(
+          'http://localhost:8080',
+        );
+      } finally {
+        if (tempServer) {
+          await new Promise<void>((resolve, reject) => {
+            tempServer!.close((err) => (err ? reject(err) : resolve()));
+          });
+        }
+        if (vorherFrontend === undefined) {
+          delete process.env.FRONTEND_ORIGIN;
+        } else {
+          process.env.FRONTEND_ORIGIN = vorherFrontend;
+        }
+        if (vorherCors === undefined) {
+          delete process.env.CORS_ORIGIN;
+        } else {
+          process.env.CORS_ORIGIN = vorherCors;
+        }
+      }
+    });
+
+    it('ignoriert E11000-Duplikatfehler beim parallelen Seeding', async () => {
+      const leererStore = new InMemoryPflegeStore();
+      const duplikatFehler = Object.assign(new Error('E11000 duplicate key error'), {
+        code: 11000,
+      });
+      const urspruenglichBenutzer = leererStore.erstelleBenutzer.bind(leererStore);
+      const urspruenglichListe = leererStore.erstelleListe.bind(leererStore);
+
+      let benutzerAufrufe = 0;
+      leererStore.erstelleBenutzer = async (benutzer) => {
+        benutzerAufrufe += 1;
+        if (benutzerAufrufe === 1) {
+          throw duplikatFehler;
+        }
+        await urspruenglichBenutzer(benutzer);
+      };
+
+      let listenAufrufe = 0;
+      leererStore.erstelleListe = async (liste) => {
+        listenAufrufe += 1;
+        if (listenAufrufe === 1) {
+          throw duplikatFehler;
+        }
+        await urspruenglichListe(liste);
+      };
+
+      const geseedet = await seedWennLeer(leererStore);
+      expect(geseedet).toBe(true);
+      expect(await leererStore.zaehleBenutzer()).toBe(3);
+      expect(await leererStore.zaehleListen()).toBe(2);
+    });
   });
 
   describe('Passwort-Hashing & Authentifizierung', () => {

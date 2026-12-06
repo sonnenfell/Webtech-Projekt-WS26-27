@@ -12,7 +12,7 @@ jobs:
 
     services:
       mongodb:
-        image: mongo:8
+        image: mongo:9
         ports:
           - 27017:27017
         options: >-
@@ -48,3 +48,21 @@ jobs:
 
       - name: Produktions-Build erstellen
         run: npm run build
+
+  docker:
+    runs-on: ubuntu-latest
+
+    steps:
+      - name: Repository auschecken
+        uses: actions/checkout@v4
+
+      - name: Compose-Konfigurationen prüfen
+        run: |
+          docker compose config --quiet
+          docker compose -f compose.yaml -f compose.loadbalancer.yaml config --quiet
+
+      - name: Docker-Image für Web API bauen
+        run: docker build -f Dockerfile.api -t pflegerunde-api:ci .
+
+      - name: Docker-Image für React-Frontend bauen
+        run: docker build -f Dockerfile.frontend -t pflegerunde-frontend:ci .

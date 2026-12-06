@@ -1,3 +1,4 @@
+import { hostname } from 'node:os';
 import cors from 'cors';
 import express from 'express';
 import type { Express, NextFunction, Request, Response } from 'express';
@@ -8,6 +9,8 @@ import type { PflegeStore } from './store.ts';
 export interface AppOptionen {
   /** Liste explizit erlaubter Frontend-Origins (niemals "*"). */
   allowedOrigins?: string[];
+  /** Protokolliert eingehende HTTP-Anfragen (Standard: aktiv außerhalb von Tests). */
+  logRequests?: boolean;
 }
 
 const STANDARD_ORIGIN = 'http://localhost:5173';
@@ -34,7 +37,9 @@ export function createApp(store: PflegeStore, options: AppOptionen = {}): Expres
   const erlaubteOrigins =
     options.allowedOrigins && options.allowedOrigins.length > 0
       ? normalisiereErlaubteOrigins(options.allowedOrigins)
-      : parseErlaubteOrigins(process.env.FRONTEND_ORIGIN ?? process.env.CORS_ORIGIN);
+      : parseErlaubteOrigins(
+          process.env.FRONTEND_ORIGIN?.trim() || process.env.CORS_ORIGIN?.trim(),
+        );
 
   app.use(
     cors({
@@ -50,6 +55,17 @@ export function createApp(store: PflegeStore, options: AppOptionen = {}): Expres
   );
 
   app.use(express.json({ limit: '2mb' }));
+
+  const anfragenLoggen =
+    options.logRequests ?? (process.env.NODE_ENV !== 'test' && !process.env.VITEST);
+  if (anfragenLoggen) {
+    const instanz = hostname();
+    app.use((req, res, next) => {
+      void res;
+      console.log(`[${instanz}] ${req.method} ${req.url}`);
+      next();
+    });
+  }
 
   app.get('/api/health', (req, res) => {
     void req;

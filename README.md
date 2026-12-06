@@ -1,6 +1,6 @@
 # PflegeRunde (Webtech-Projekt WiSe 2026/27)
 
-**PflegeRunde** ist eine responsive Full-Stack-Webanwendung zur gemeinsamen Organisation von Pflanzen- und Haustierpflege in Wohngemeinschaften, Büros und Familien. Das Projekt entstand im Rahmen des Moduls *Webtechnologien und mobile Anwendungen* (WiSe 2026/27) auf Basis des Figma-Konzepts (Aufgabe 1), des React-Frontends (Aufgabe 2) und der Express-/MongoDB-Web-API mit Authentifizierung (Aufgabe 3).
+**PflegeRunde** ist eine responsive Full-Stack-Webanwendung zur gemeinsamen Organisation von Pflanzen- und Haustierpflege in Wohngemeinschaften, Büros und Familien. Das Projekt entstand im Rahmen des Moduls *Webtechnologien und mobile Anwendungen* (WiSe 2026/27) auf Basis des Figma-Konzepts (Aufgabe 1), des React-Frontends (Aufgabe 2), der Express-/MongoDB-Web-API mit Authentifizierung (Aufgabe 3) sowie der Docker-Containerisierung (Aufgabe 4).
 
 ## Umgesetzte Funktionen und Screens
 
@@ -34,6 +34,65 @@ Beim ersten Start des Servers gegen eine leere MongoDB-Datenbank legt das Seed-S
 - **Datenbank (MongoDB)**: Offizieller `mongodb`-Treiber mit den Collections `benutzer`, `listen` (Einträge und Zugangscodes eingebettet, Mitglieder per `userId` referenziert) und `sitzungen` (inkl. TTL-Index für automatischen Ablauf).
 - **Barrierefreiheit und Qualität**: Semantisches HTML5, WCAG-AA-Kontraste, Fokusfalle in modalen Dialogen (`role="alertdialog"`), Tastaturbedienbarkeit sowie automatisierte Frontend- und Backend-Tests.
 
+## Betrieb mit Docker & Docker Compose
+
+Alle drei Komponenten (**React-Frontend**, **Express-Web-API** und **MongoDB**) lassen sich unabhängig von der lokalen Node-/Datenbank-Installation reproduzierbar in getrennten Containern starten.
+
+### Schnellstart mit Docker Compose (Standard: 3 Container)
+
+```bash
+# Images bauen und alle drei Container im Hintergrund starten
+docker compose up -d --build
+
+# Status und Healthchecks prüfen
+docker compose ps
+
+# Container stoppen (benanntes Volume "mongo-daten" bleibt erhalten)
+docker compose down
+```
+
+- **Frontend (`frontend`)**: Läuft unter `http://localhost:8080` (`nginx:stable-alpine`, Multi-Stage-Build aus `Dockerfile.frontend`).
+- **Web API (`api`)**: Läuft unter `http://localhost:3001` (`node:26-alpine`, `Dockerfile.api`, wartet per Healthcheck auf `mongo`).
+- **Datenbank (`mongo`)**: Offizielles `mongo:9`-Image, nur intern im Compose-Netzwerk unter `mongodb://mongo:27017` erreichbar, mit persistentem Volume `mongo-daten` unter `/data/db`.
+
+### Optionales Load Balancing hinter nginx
+
+Mit `compose.loadbalancer.yaml` wird die Web API auf drei zustandslose Replikas skaliert und über einen `nginx`-Load-Balancer (`least_conn`, Konfiguration in `nginx/api.conf`) unter Port `3001` angesprochen. Da Sessions in MongoDB gespeichert sind, funktionieren Anfragen über beliebige Instanzen hinweg ohne Sticky Sessions; parallele Seeding-Aufrufe beim Erststart sind gegen `E11000`-Duplikate abgesichert.
+
+```bash
+# 6 Container starten (frontend, nginx-LB, 3x api, mongo)
+docker compose -f compose.yaml -f compose.loadbalancer.yaml up -d --build
+
+# Anfrageverteilung anhand der Hostnamen in den API-Logs beobachten
+docker compose -f compose.yaml -f compose.loadbalancer.yaml logs -f api
+
+# Komplett beenden (mit -v zusätzlich Volume löschen)
+docker compose -f compose.yaml -f compose.loadbalancer.yaml down
+```
+
+### Manueller Einzelstart (ohne Compose)
+
+```bash
+# 1. Eigenes Netzwerk und MongoDB-Container starten
+docker network create pflegerunde-netz
+docker run -d --name mongo --network pflegerunde-netz -v mongo-daten:/data/db mongo:9
+
+# 2. Images lokal bauen
+docker build -f Dockerfile.api -t pflegerunde-api .
+docker build -f Dockerfile.frontend -t pflegerunde-frontend .
+
+# 3. API- und Frontend-Container starten
+docker run -d --name api --network pflegerunde-netz -p 3001:3001 \
+  -e MONGODB_URL=mongodb://mongo:27017 -e CORS_ORIGIN=http://localhost:8080 pflegerunde-api
+docker run -d --name frontend --network pflegerunde-netz -p 8080:80 pflegerunde-frontend
+```
+
+### Umgesetzte Optimierungen
+
+- **Schlanke Images**: `Dockerfile.frontend` nutzt einen Multi-Stage-Build (`node:26-alpine` → `nginx:stable-alpine`), sodass Build-Tools und `node_modules` nicht im Laufzeit-Image landen. `Dockerfile.api` installiert nur Produktionsabhängigkeiten (`npm ci --omit=dev`), schließt über `.dockerignore` unnötige Verzeichnisse sowie `.env`-Dateien aus und läuft als Nicht-Root-User (`USER node`).
+- **nginx-Frontend (`nginx/frontend.conf`)**: `try_files` für Client-Routing ohne 404 beim Neuladen, `gzip`-Komprimierung (Green-Software-Pattern) sowie `Cache-Control: public, max-age=31536000, immutable` auf gehashte `/assets/`-Dateien bei `no-cache` für `index.html`.
+- **nginx-Load-Balancer (`nginx/api.conf`)**: `client_max_body_size 2m` abgestimmt auf das 2-MB-JSON-Limit der API für komprimierte Standortfotos.
+
 ## Lokale Einrichtung und Start
 
 ### Voraussetzungen
@@ -42,7 +101,7 @@ Beim ersten Start des Servers gegen eine leere MongoDB-Datenbank legt das Seed-S
 - Laufende MongoDB-Instanz (lokal unter `mongodb://localhost:27017` oder per Docker):
 
 ```bash
-docker run -d --name pflegerunde-mongo -p 27017:27017 mongo:8
+docker run -d --name pflegerunde-mongo -p 27017:27017 mongo:9
 ```
 
 ### Konfiguration (`.env`)
