@@ -69,10 +69,14 @@ export function erstelleAuthRouter(store: PflegeStore, optionen: AuthRouterOptio
   const anmeldungPruefen = erstelleAnmeldungPruefen(store);
   const cookieSecure =
     optionen.cookieSecure ?? parseCookieSecureModus(process.env.COOKIE_SECURE);
-  const authLimitMiddleware: RequestHandler =
-    optionen.rateLimit === false
-      ? (_req, _res, next) => next()
-      : erstelleRateLimiter(optionen.rateLimit ?? STANDARD_AUTH_LIMIT);
+  const authLimitOptionen =
+    optionen.rateLimit === false ? null : (optionen.rateLimit ?? STANDARD_AUTH_LIMIT);
+  const authLimitMiddleware: RequestHandler = authLimitOptionen
+    ? erstelleRateLimiter(
+        { ...authLimitOptionen, bereich: authLimitOptionen.bereich ?? 'auth' },
+        store,
+      )
+    : (_req, _res, next) => next();
 
   // Private Auth-Antworten niemals im Browser- oder Proxy-Cache speichern
   router.use((_req, res, next) => {
@@ -181,8 +185,7 @@ export function erstelleAuthRouter(store: PflegeStore, optionen: AuthRouterOptio
   });
 
   // GET /api/auth/me – liefert den aktuell angemeldeten Benutzer
-  router.get('/me', anmeldungPruefen, (req, res) => {
-    void req;
+  router.get('/me', anmeldungPruefen, (_req, res) => {
     const benutzer = holeAngemeldetenBenutzer(res);
     res.status(200).json({ benutzer });
   });

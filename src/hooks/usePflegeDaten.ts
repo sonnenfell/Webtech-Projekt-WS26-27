@@ -378,6 +378,7 @@ export function usePflegeDaten() {
             ...l,
             eintraege: l.eintraege.filter((e) => e.id !== eintragId),
           }));
+          setRueckgaengigDaten((prev) => (prev?.eintrag.id === eintragId ? null : prev));
           setMeldung(`${ziel?.name ?? 'Eintrag'} wurde gelöscht.`);
           return true;
         } catch (err) {
@@ -437,6 +438,7 @@ export function usePflegeDaten() {
         if (aktiveListeId === listeId || !restListen.some((l) => l.id === aktiveListeId)) {
           aktualisiereAktiveListeId(restListen[0]?.id ?? '');
         }
+        setRueckgaengigDaten((prev) => (prev?.listeId === listeId ? null : prev));
         setMeldung(`Liste "${zielListe?.name ?? ''}" wurde dauerhaft gelöscht.`);
         return true;
       });
@@ -510,6 +512,7 @@ export function usePflegeDaten() {
           const restListen = listen.filter((l) => l.id !== listeId);
           setListen(restListen);
           aktualisiereAktiveListeId(restListen[0]?.id ?? '');
+          setRueckgaengigDaten((prev) => (prev?.listeId === listeId ? null : prev));
           setMeldung(`Du hast die Liste "${zielListe?.name ?? ''}" verlassen.`);
           return { selbstVerlassen: true };
         }

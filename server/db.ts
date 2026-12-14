@@ -4,9 +4,11 @@ import { istCodeGueltig, normalisiereCodeEingabe } from '../shared/codes.ts';
 import { baueListenAntwort } from './store.ts';
 import type {
   BeitrittErgebnis,
+  BildBestand,
   ListeUpdateFelder,
   MitgliedEntfernenErgebnis,
   PflegeStore,
+  RateLimitPruefung,
   RolleAendernErgebnis,
 } from './store.ts';
 import type {
@@ -18,12 +20,22 @@ import type {
   PflegeEintrag,
   PflegeListeAntwort,
   PflegeListeDokument,
+  RateLimitDokument,
   SitzungDokument,
   Zugangscode,
 } from './types.ts';
 
 function escapeRegex(wert: string): string {
   return wert.replace(/[.*+?^${}()|[\]\\]/g, '\\$&');
+}
+
+function istDuplicateKeyFehler(fehler: unknown): boolean {
+  return (
+    typeof fehler === 'object' &&
+    fehler !== null &&
+    'code' in fehler &&
+    (fehler as { code?: unknown }).code === 11000
+  );
 }
 
 interface MongoBildDokument {
@@ -33,6 +45,8 @@ interface MongoBildDokument {
   daten: Binary;
   erstelltVonUserId: string;
   erstelltAm: string;
+  eintragId?: string;
+  laeuftAbAm?: Date;
 }
 
 export interface MongoVerbindungOptionen {
@@ -41,8 +55,8 @@ export interface MongoVerbindungOptionen {
 }
 
 /**
- * MongoDB-Implementierung des PflegeStore mit Collections benutzer, listen, sitzungen und bilder.
- * Verwendet durchgängig atomare Feld- und Array-Updates ($set, $unset, $push, $pull, findOneAndUpdate).
+ * MongoDB-Implementierung des PflegeStore mit Collections benutzer, listen, sitzungen, bilder und rate_limits.
+ * Verwendet durchgängig atomare Feld- und Array-Updates ($set, $unset, $push, $pull, $inc, findOneAndUpdate).
  */
 export class MongoPflegeStore implements PflegeStore {
   private readonly client: MongoClient;
@@ -51,6 +65,7 @@ export class MongoPflegeStore implements PflegeStore {
   private readonly listenCol: Collection<PflegeListeDokument>;
   private readonly sitzungenCol: Collection<SitzungDokument>;
   private readonly bilderCol: Collection<MongoBildDokument>;
+  private readonly rateLimitsCol: Collection<RateLimitDokument>;
 
   constructor(client: MongoClient, dbName: string) {
     this.client = client;
@@ -59,6 +74,7 @@ export class MongoPflegeStore implements PflegeStore {
     this.listenCol = this.db.collection<PflegeListeDokument>('listen');
     this.sitzungenCol = this.db.collection<SitzungDokument>('sitzungen');
     this.bilderCol = this.db.collection<MongoBildDokument>('bilder');
+    this.rateLimitsCol = this.db.collection<RateLimitDokument>('rate_limits');
   }
 
   /** Stellt die Verbindung her, legt Indizes an und liefert den einsatzbereiten Store. */
@@ -72,7 +88,7 @@ export class MongoPflegeStore implements PflegeStore {
     return store;
   }
 
-  /** Legt eindeutige Indizes, Referenz-Indizes und den TTL-Index für abgelaufene Sitzungen an. */
+  /** Legt eindeutige Indizes, Referenz-Indizes und TTL-Indizes (Sitzungen, Bilder, Rate-Limits) an. */
   async erstelleIndizes(): Promise<void> {
     await Promise.all([
       this.benutzerCol.createIndex({ id: 1 }, { unique: true }),
@@ -84,6 +100,9 @@ export class MongoPflegeStore implements PflegeStore {
       this.sitzungenCol.createIndex({ laeuftAbAm: 1 }, { expireAfterSeconds: 0 }),
       this.bilderCol.createIndex({ id: 1 }, { unique: true }),
       this.bilderCol.createIndex({ listeId: 1 }),
+      this.bilderCol.createIndex({ laeuftAbAm: 1 }, { expireAfterSeconds: 0 }),
+      this.rateLimitsCol.createIndex({ schluessel: 1 }, { unique: true }),
+      this.rateLimitsCol.createIndex({ laeuftAbAm: 1 }, { expireAfterSeconds: 0 }),
     ]);
   }
 
@@ -237,7 +256,21 @@ export class MongoPflegeStore implements PflegeStore {
   async loescheListe(listeId: string): Promise<boolean> {
     const ergebnis = await this.listenCol.deleteOne({ id: listeId });
     if (ergebnis.deletedCount === 0) return false;
-    await this.loescheBilderFuerListe(listeId);
+    // Standalone-MongoDB ohne Replica Set unterstützt keine Multi-Document-Transaktionen.
+    // Ein direkter Retry plus `bereinigeVerwaisteBilder()` beim Serverstart verhindert dauerhafte Bild-Waisen.
+    try {
+      await this.loescheBilderFuerListe(listeId);
+    } catch (ersterFehler) {
+      try {
+        await this.loescheBilderFuerListe(listeId);
+      } catch (zweiterFehler) {
+        console.error(
+          `Kaskadierendes Löschen der Bilder für Liste "${listeId}" fehlgeschlagen (Bereinigung beim nächsten Start):`,
+          ersterFehler,
+          zweiterFehler,
+        );
+      }
+    }
     return true;
   }
 
@@ -350,6 +383,9 @@ export class MongoPflegeStore implements PflegeStore {
     userId: string,
     rolle: MitgliedRolle,
   ): Promise<RolleAendernErgebnis> {
+    // MongoDB wertet Filter und Update in findOneAndUpdate innerhalb der Dokument-Atomarität
+    // (inkl. WiredTiger-WriteConflict-Retry) aus: Zwei parallele Herabstufungen serialisieren sich,
+    // sodass mindestens ein Admin garantiert erhalten bleibt.
     const filter: Filter<PflegeListeDokument> =
       rolle === 'mitglied'
         ? {
@@ -388,24 +424,19 @@ export class MongoPflegeStore implements PflegeStore {
     listeId: string,
     userId: string,
   ): Promise<MitgliedEntfernenErgebnis> {
-    const liste = await this.findeListeDokumentNachId(listeId);
-    if (!liste) return 'nicht_gefunden';
-    const ziel = liste.mitglieder.find((m) => m.userId === userId);
-    if (!ziel) return 'nicht_gefunden';
-    if (liste.mitglieder.length <= 1) return 'letztes_mitglied';
-
-    const filter: Filter<PflegeListeDokument> = {
-      id: listeId,
-      'mitglieder.userId': userId,
-      'mitglieder.1': { $exists: true },
-      ...(ziel.rolle === 'admin'
-        ? { mitglieder: { $elemMatch: { rolle: 'admin', userId: { $ne: userId } } } }
-        : {}),
-    };
-
-    const res = await this.listenCol.updateOne(filter, {
-      $pull: { mitglieder: { userId } },
-    });
+    // Atomarer Einzel-Update ohne Vorab-Read: Es müssen stets >= 2 Mitglieder und mindestens
+    // ein verbleibender anderer Admin in der Liste vorhanden sein.
+    const res = await this.listenCol.updateOne(
+      {
+        id: listeId,
+        'mitglieder.userId': userId,
+        'mitglieder.1': { $exists: true },
+        mitglieder: { $elemMatch: { rolle: 'admin', userId: { $ne: userId } } },
+      },
+      {
+        $pull: { mitglieder: { userId } },
+      },
+    );
     if (res.modifiedCount === 1) {
       return 'ok';
     }
@@ -418,21 +449,31 @@ export class MongoPflegeStore implements PflegeStore {
   }
 
   async erstelleBild(bild: BildDokument): Promise<void> {
-    await this.bilderCol.insertOne({
+    const doc: MongoBildDokument = {
       id: bild.id,
       listeId: bild.listeId,
       contentType: bild.contentType,
       daten: new Binary(bild.daten),
       erstelltVonUserId: bild.erstelltVonUserId,
       erstelltAm: bild.erstelltAm,
-    });
+    };
+    if (bild.eintragId !== undefined) {
+      doc.eintragId = bild.eintragId;
+    }
+    if (bild.laeuftAbAm !== undefined) {
+      doc.laeuftAbAm = bild.laeuftAbAm;
+    }
+    await this.bilderCol.insertOne(doc);
   }
 
   async findeBildNachId(id: string): Promise<BildDokument | null> {
     const doc = await this.bilderCol.findOne({ id }, { projection: { _id: 0 } });
     if (!doc) return null;
+    if (doc.laeuftAbAm && doc.laeuftAbAm.getTime() <= Date.now()) {
+      return null;
+    }
     const daten = Buffer.from(doc.daten.buffer.subarray(0, doc.daten.length()));
-    return {
+    const bild: BildDokument = {
       id: doc.id,
       listeId: doc.listeId,
       contentType: doc.contentType,
@@ -440,6 +481,58 @@ export class MongoPflegeStore implements PflegeStore {
       erstelltVonUserId: doc.erstelltVonUserId,
       erstelltAm: doc.erstelltAm,
     };
+    if (doc.eintragId !== undefined) {
+      bild.eintragId = doc.eintragId;
+    }
+    if (doc.laeuftAbAm !== undefined) {
+      bild.laeuftAbAm = doc.laeuftAbAm;
+    }
+    return bild;
+  }
+
+  async zaehleBilderFuerListe(listeId: string, jetzt: Date = new Date()): Promise<BildBestand> {
+    const aktivFilter: Filter<MongoBildDokument> = {
+      listeId,
+      $or: [{ laeuftAbAm: { $exists: false } }, { laeuftAbAm: { $gt: jetzt } }],
+    };
+    const [gesamt, unverknuepft] = await Promise.all([
+      this.bilderCol.countDocuments(aktivFilter),
+      this.bilderCol.countDocuments({
+        ...aktivFilter,
+        eintragId: { $exists: false },
+      }),
+    ]);
+    return { gesamt, unverknuepft };
+  }
+
+  async bindeBildAnEintrag(
+    bildId: string,
+    listeId: string,
+    eintragId: string,
+    jetzt: Date = new Date(),
+  ): Promise<boolean> {
+    const res = await this.bilderCol.updateOne(
+      {
+        id: bildId,
+        listeId,
+        $or: [
+          { eintragId },
+          {
+            $and: [
+              { eintragId: { $exists: false } },
+              { $or: [{ laeuftAbAm: { $exists: false } }, { laeuftAbAm: { $gt: jetzt } }] },
+            ],
+          },
+        ],
+      },
+      {
+        $set: { eintragId },
+        $unset: { laeuftAbAm: '' },
+      },
+    );
+    // matchedCount statt modifiedCount prüfen, damit ein erneutes Speichern desselben Eintrags
+    // (z. B. PUT oder Rückgängig ohne Foto-Änderung) idempotent erfolgreich bleibt.
+    return res.matchedCount === 1;
   }
 
   async loescheBild(id: string): Promise<boolean> {
@@ -447,9 +540,73 @@ export class MongoPflegeStore implements PflegeStore {
     return res.deletedCount === 1;
   }
 
+  async loescheBildFuerEintrag(
+    listeId: string,
+    bildId: string,
+    eintragId: string,
+  ): Promise<boolean> {
+    const res = await this.bilderCol.deleteOne({ id: bildId, listeId, eintragId });
+    return res.deletedCount === 1;
+  }
+
   async loescheBilderFuerListe(listeId: string): Promise<number> {
     const res = await this.bilderCol.deleteMany({ listeId });
     return res.deletedCount;
+  }
+
+  async bereinigeAbgelaufeneBilder(jetzt: Date = new Date()): Promise<number> {
+    const res = await this.bilderCol.deleteMany({ laeuftAbAm: { $lte: jetzt } });
+    return res.deletedCount;
+  }
+
+  async bereinigeVerwaisteBilder(jetzt: Date = new Date()): Promise<number> {
+    const abgelaufen = await this.bereinigeAbgelaufeneBilder(jetzt);
+    const aktiveListenIds = await this.listenCol.distinct('id');
+    const verwaist = await this.bilderCol.deleteMany(
+      aktiveListenIds.length > 0 ? { listeId: { $nin: aktiveListenIds } } : {},
+    );
+    return abgelaufen + verwaist.deletedCount;
+  }
+
+  async pruefeRateLimit(
+    schluessel: string,
+    maxAnfragen: number,
+    fensterMs: number,
+    jetzt: Date = new Date(),
+  ): Promise<RateLimitPruefung> {
+    const effektivesFensterMs = Math.max(1, fensterMs);
+    const fensterStart = Math.floor(jetzt.getTime() / effektivesFensterMs) * effektivesFensterMs;
+    const bucketSchluessel = `${schluessel}:${fensterStart}`;
+    const laeuftAbAm = new Date(fensterStart + effektivesFensterMs);
+
+    const erhoeheZaehler = () =>
+      this.rateLimitsCol.findOneAndUpdate(
+        { schluessel: bucketSchluessel },
+        {
+          $inc: { anzahl: 1 },
+          $setOnInsert: { schluessel: bucketSchluessel, laeuftAbAm },
+        },
+        { upsert: true, returnDocument: 'after', projection: { _id: 0 } },
+      );
+
+    let doc: RateLimitDokument | null;
+    try {
+      doc = await erhoeheZaehler();
+    } catch (fehler) {
+      // Bei gleichzeitigem ersten Upsert auf denselben Bucket greift der Unique-Index; erneutes Inkrementieren genügt.
+      if (istDuplicateKeyFehler(fehler)) {
+        doc = await erhoeheZaehler();
+      } else {
+        throw fehler;
+      }
+    }
+
+    const anzahl = doc?.anzahl ?? 1;
+    const restSekunden = Math.max(1, Math.ceil((laeuftAbAm.getTime() - jetzt.getTime()) / 1000));
+    return {
+      erlaubt: anzahl <= maxAnfragen,
+      restSekunden,
+    };
   }
 
   async reichereListeAn(

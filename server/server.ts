@@ -26,6 +26,10 @@ async function starten(): Promise<void> {
   }
 
   const store = await MongoPflegeStore.verbinden();
+  const bereinigteBilder = await store.bereinigeVerwaisteBilder();
+  if (bereinigteBilder > 0) {
+    console.log(`${bereinigteBilder} verwaiste oder abgelaufene Standortfotos wurden bereinigt.`);
+  }
   if (sollDemoSeeden()) {
     const geseedet = await seedWennLeer(store);
     if (geseedet) {

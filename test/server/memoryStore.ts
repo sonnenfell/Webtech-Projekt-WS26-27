@@ -2,9 +2,11 @@ import { istCodeGueltig, normalisiereCodeEingabe } from '../../shared/codes.ts';
 import { baueListenAntwort } from '../../server/store.ts';
 import type {
   BeitrittErgebnis,
+  BildBestand,
   ListeUpdateFelder,
   MitgliedEntfernenErgebnis,
   PflegeStore,
+  RateLimitPruefung,
   RolleAendernErgebnis,
 } from '../../server/store.ts';
 import type {
@@ -16,6 +18,7 @@ import type {
   PflegeEintrag,
   PflegeListeAntwort,
   PflegeListeDokument,
+  RateLimitDokument,
   SitzungDokument,
   Zugangscode,
 } from '../../server/types.ts';
@@ -25,10 +28,14 @@ function kloneListe(liste: PflegeListeDokument): PflegeListeDokument {
 }
 
 function kloneBild(bild: BildDokument): BildDokument {
-  return {
+  const kopie: BildDokument = {
     ...bild,
     daten: Buffer.from(bild.daten),
   };
+  if (bild.laeuftAbAm) {
+    kopie.laeuftAbAm = new Date(bild.laeuftAbAm.getTime());
+  }
+  return kopie;
 }
 
 /** Schlanker In-Memory-Store für schnelle, isolierte API-Tests ohne laufende MongoDB. */
@@ -37,6 +44,7 @@ export class InMemoryPflegeStore implements PflegeStore {
   private readonly sitzungen = new Map<string, SitzungDokument>();
   private readonly listen = new Map<string, PflegeListeDokument>();
   private readonly bilder = new Map<string, BildDokument>();
+  private readonly rateLimits = new Map<string, RateLimitDokument>();
 
   async zaehleBenutzer(): Promise<number> {
     return this.benutzer.size;
@@ -273,11 +281,59 @@ export class InMemoryPflegeStore implements PflegeStore {
 
   async findeBildNachId(id: string): Promise<BildDokument | null> {
     const gefunden = this.bilder.get(id);
-    return gefunden ? kloneBild(gefunden) : null;
+    if (!gefunden) return null;
+    if (gefunden.laeuftAbAm && gefunden.laeuftAbAm.getTime() <= Date.now()) {
+      return null;
+    }
+    return kloneBild(gefunden);
+  }
+
+  async zaehleBilderFuerListe(listeId: string, jetzt: Date = new Date()): Promise<BildBestand> {
+    const jetztMs = jetzt.getTime();
+    let gesamt = 0;
+    let unverknuepft = 0;
+    for (const bild of this.bilder.values()) {
+      if (bild.listeId !== listeId) continue;
+      if (bild.laeuftAbAm && bild.laeuftAbAm.getTime() <= jetztMs) continue;
+      gesamt += 1;
+      if (bild.eintragId === undefined) {
+        unverknuepft += 1;
+      }
+    }
+    return { gesamt, unverknuepft };
+  }
+
+  async bindeBildAnEintrag(
+    bildId: string,
+    listeId: string,
+    eintragId: string,
+    jetzt: Date = new Date(),
+  ): Promise<boolean> {
+    const bild = this.bilder.get(bildId);
+    if (!bild || bild.listeId !== listeId) return false;
+    if (bild.eintragId === eintragId) return true;
+    if (bild.eintragId !== undefined) return false;
+    if (bild.laeuftAbAm && bild.laeuftAbAm.getTime() <= jetzt.getTime()) return false;
+
+    bild.eintragId = eintragId;
+    delete bild.laeuftAbAm;
+    return true;
   }
 
   async loescheBild(id: string): Promise<boolean> {
     return this.bilder.delete(id);
+  }
+
+  async loescheBildFuerEintrag(
+    listeId: string,
+    bildId: string,
+    eintragId: string,
+  ): Promise<boolean> {
+    const bild = this.bilder.get(bildId);
+    if (!bild || bild.listeId !== listeId || bild.eintragId !== eintragId) {
+      return false;
+    }
+    return this.bilder.delete(bildId);
   }
 
   async loescheBilderFuerListe(listeId: string): Promise<number> {
@@ -289,6 +345,64 @@ export class InMemoryPflegeStore implements PflegeStore {
       }
     }
     return anzahl;
+  }
+
+  async bereinigeAbgelaufeneBilder(jetzt: Date = new Date()): Promise<number> {
+    const jetztMs = jetzt.getTime();
+    let anzahl = 0;
+    for (const [id, bild] of this.bilder.entries()) {
+      if (bild.laeuftAbAm && bild.laeuftAbAm.getTime() <= jetztMs) {
+        this.bilder.delete(id);
+        anzahl += 1;
+      }
+    }
+    return anzahl;
+  }
+
+  async bereinigeVerwaisteBilder(jetzt: Date = new Date()): Promise<number> {
+    let anzahl = await this.bereinigeAbgelaufeneBilder(jetzt);
+    for (const [id, bild] of this.bilder.entries()) {
+      if (!this.listen.has(bild.listeId)) {
+        this.bilder.delete(id);
+        anzahl += 1;
+      }
+    }
+    return anzahl;
+  }
+
+  async pruefeRateLimit(
+    schluessel: string,
+    maxAnfragen: number,
+    fensterMs: number,
+    jetzt: Date = new Date(),
+  ): Promise<RateLimitPruefung> {
+    const effektivesFensterMs = Math.max(1, fensterMs);
+    const jetztMs = jetzt.getTime();
+    if (this.rateLimits.size > 1000) {
+      for (const [key, eintrag] of this.rateLimits.entries()) {
+        if (eintrag.laeuftAbAm.getTime() <= jetztMs) {
+          this.rateLimits.delete(key);
+        }
+      }
+    }
+
+    const fensterStart = Math.floor(jetztMs / effektivesFensterMs) * effektivesFensterMs;
+    const bucketSchluessel = `${schluessel}:${fensterStart}`;
+    const laeuftAbAm = new Date(fensterStart + effektivesFensterMs);
+
+    const vorhanden = this.rateLimits.get(bucketSchluessel);
+    const neueAnzahl = vorhanden ? vorhanden.anzahl + 1 : 1;
+    this.rateLimits.set(bucketSchluessel, {
+      schluessel: bucketSchluessel,
+      anzahl: neueAnzahl,
+      laeuftAbAm,
+    });
+
+    const restSekunden = Math.max(1, Math.ceil((laeuftAbAm.getTime() - jetztMs) / 1000));
+    return {
+      erlaubt: neueAnzahl <= maxAnfragen,
+      restSekunden,
+    };
   }
 
   async reichereListeAn(

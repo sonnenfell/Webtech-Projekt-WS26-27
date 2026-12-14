@@ -17,9 +17,12 @@ import type {
   Zugangscode,
 } from '../types.ts';
 import {
+  BILD_UPLOAD_TTL_MS,
   ERLAUBTE_BILD_TYPEN,
   extrahiereBildId,
   MAX_BILD_BYTES,
+  MAX_BILDER_PRO_LISTE,
+  MAX_UNVERKNUEPFTE_BILDER_PRO_LISTE,
   validiereBeitrittCode,
   validiereBildBytes,
   validiereEintragInput,
@@ -93,42 +96,30 @@ async function ladeListeMitZugriff(
   return { liste, benutzer, mitglied };
 }
 
-/** Stellt sicher, dass eine referenzierte `/api/bilder/...`-URL existiert und genau zu dieser Liste gehört. */
-async function pruefeBildZugehoerigkeit(
+/**
+ * Bindet eine ausgelagerte `/api/bilder/...`-URL atomar an Liste und Eintrag
+ * (entfernt dabei die Upload-TTL), sodass Bilder weder fremdgenutzt noch vorzeitig gelöscht werden.
+ */
+async function verknuepfeFotoMitEintrag(
   store: PflegeStore,
   listeId: string,
+  eintragId: string,
   foto: string | null | undefined,
   res: Response,
-): Promise<boolean> {
-  if (typeof foto !== 'string') return true;
+): Promise<{ ok: boolean; bildId: string | null }> {
+  if (typeof foto !== 'string') return { ok: true, bildId: null };
   const bildId = extrahiereBildId(foto);
-  if (!bildId) return true;
+  if (!bildId) return { ok: true, bildId: null };
 
-  const bild = await store.findeBildNachId(bildId);
-  if (!bild || bild.listeId !== listeId) {
+  const gebunden = await store.bindeBildAnEintrag(bildId, listeId, eintragId);
+  if (!gebunden) {
     res.status(400).json({
-      error: 'Das angegebene Bild existiert nicht oder gehört zu einer anderen Liste.',
+      error:
+        'Das angegebene Bild existiert nicht, ist abgelaufen oder gehört zu einer anderen Liste bzw. einem anderen Eintrag.',
     });
-    return false;
+    return { ok: false, bildId: null };
   }
-  return true;
-}
-
-/** Entfernt ein nicht mehr referenziertes Bild aus der `bilder`-Collection. */
-async function verwaistesBildBereinigen(
-  store: PflegeStore,
-  listeId: string,
-  altesFoto: string | undefined,
-): Promise<void> {
-  const bildId = extrahiereBildId(altesFoto);
-  if (!bildId) return;
-
-  const aktuelleListe = await store.findeListeDokumentNachId(listeId);
-  const nochReferenziert =
-    aktuelleListe?.eintraege.some((e) => extrahiereBildId(e.foto) === bildId) ?? false;
-  if (!nochReferenziert) {
-    await store.loescheBild(bildId);
-  }
+  return { ok: true, bildId };
 }
 
 /** Erstellt den Router für geschützte Listen-, Eintrags-, Code-, Mitglieder- und Bild-Upload-Endpunkte unter /api/listen. */
@@ -138,10 +129,14 @@ export function erstelleListenRouter(
 ): Router {
   const router = Router();
   const anmeldungPruefen = erstelleAnmeldungPruefen(store);
-  const beitrittLimitMiddleware: RequestHandler =
-    optionen.rateLimit === false
-      ? (_req, _res, next) => next()
-      : erstelleRateLimiter(optionen.rateLimit ?? STANDARD_BEITRITT_LIMIT);
+  const beitrittLimitOptionen =
+    optionen.rateLimit === false ? null : (optionen.rateLimit ?? STANDARD_BEITRITT_LIMIT);
+  const beitrittLimitMiddleware: RequestHandler = beitrittLimitOptionen
+    ? erstelleRateLimiter(
+        { ...beitrittLimitOptionen, bereich: beitrittLimitOptionen.bereich ?? 'beitritt' },
+        store,
+      )
+    : (_req, _res, next) => next();
 
   router.use(anmeldungPruefen);
   router.use((_req, res, next) => {
@@ -150,8 +145,7 @@ export function erstelleListenRouter(
   });
 
   // GET /api/listen
-  router.get('/', async (req, res, next) => {
-    void req;
+  router.get('/', async (_req, res, next) => {
     try {
       const benutzer = holeAngemeldetenBenutzer(res);
       const listen = await store.findeListenFuerBenutzer(benutzer.id);
@@ -334,6 +328,24 @@ export function erstelleListenRouter(
           return;
         }
 
+        const jetzt = new Date();
+        await store.bereinigeAbgelaufeneBilder(jetzt);
+        const bestand = await store.zaehleBilderFuerListe(zugriff.liste.id, jetzt);
+        if (bestand.gesamt >= MAX_BILDER_PRO_LISTE) {
+          res.status(409).json({
+            error:
+              'Das Speicherlimit für Fotos in dieser Liste ist erreicht. Bitte lösche zuerst nicht mehr benötigte Bilder.',
+          });
+          return;
+        }
+        if (bestand.unverknuepft >= MAX_UNVERKNUEPFTE_BILDER_PRO_LISTE) {
+          res.status(429).json({
+            error:
+              'Zu viele unverknüpfte Bild-Uploads für diese Liste. Bitte speichere zuerst einen Eintrag oder warte einen Moment.',
+          });
+          return;
+        }
+
         const bildId = `bild-${randomUUID()}`;
         const bildDokument: BildDokument = {
           id: bildId,
@@ -341,7 +353,8 @@ export function erstelleListenRouter(
           contentType,
           daten: req.body,
           erstelltVonUserId: zugriff.benutzer.id,
-          erstelltAm: new Date().toISOString(),
+          erstelltAm: jetzt.toISOString(),
+          laeuftAbAm: new Date(jetzt.getTime() + BILD_UPLOAD_TTL_MS),
         };
 
         await store.erstelleBild(bildDokument);
@@ -368,12 +381,20 @@ export function erstelleListenRouter(
 
       const { liste, benutzer } = zugriff;
       const input = bodyPruefung.wert;
-      if (!(await pruefeBildZugehoerigkeit(store, liste.id, input.foto, res))) {
+      const eintragId = `eintrag-${randomUUID()}`;
+      const bildBindung = await verknuepfeFotoMitEintrag(
+        store,
+        liste.id,
+        eintragId,
+        input.foto,
+        res,
+      );
+      if (!bildBindung.ok) {
         return;
       }
 
       const neuerEintrag: PflegeEintrag = {
-        id: `eintrag-${randomUUID()}`,
+        id: eintragId,
         name: input.name,
         kategorie: input.kategorie,
         standort: input.standort,
@@ -391,6 +412,9 @@ export function erstelleListenRouter(
 
       const hinzugefuegt = await store.fuegeEintragHinzu(liste.id, neuerEintrag);
       if (!hinzugefuegt) {
+        if (bildBindung.bildId) {
+          await store.loescheBildFuerEintrag(liste.id, bildBindung.bildId, eintragId);
+        }
         res.status(404).json({ error: 'Liste wurde nicht gefunden.' });
         return;
       }
@@ -454,7 +478,15 @@ export function erstelleListenRouter(
       }
 
       const input = bodyPruefung.wert;
-      if (!(await pruefeBildZugehoerigkeit(store, liste.id, input.foto, res))) {
+      const alteBildId = extrahiereBildId(bisher.foto);
+      const bildBindung = await verknuepfeFotoMitEintrag(
+        store,
+        liste.id,
+        bisher.id,
+        input.foto,
+        res,
+      );
+      if (!bildBindung.ok) {
         return;
       }
 
@@ -478,12 +510,15 @@ export function erstelleListenRouter(
 
       const ersetzt = await store.ersetzeEintrag(liste.id, aktualisiert);
       if (!ersetzt) {
+        if (bildBindung.bildId && bildBindung.bildId !== alteBildId) {
+          await store.loescheBildFuerEintrag(liste.id, bildBindung.bildId, bisher.id);
+        }
         res.status(404).json({ error: 'Pflegeeintrag wurde nicht gefunden.' });
         return;
       }
 
-      if (bisher.foto && bisher.foto !== aktualisiert.foto) {
-        await verwaistesBildBereinigen(store, liste.id, bisher.foto);
+      if (alteBildId && alteBildId !== bildBindung.bildId) {
+        await store.loescheBildFuerEintrag(liste.id, alteBildId, bisher.id);
       }
 
       res.status(200).json(aktualisiert);
@@ -545,8 +580,9 @@ export function erstelleListenRouter(
         return;
       }
 
-      if (entfernt.foto) {
-        await verwaistesBildBereinigen(store, zugriff.liste.id, entfernt.foto);
+      const bildId = extrahiereBildId(entfernt.foto);
+      if (bildId) {
+        await store.loescheBildFuerEintrag(zugriff.liste.id, bildId, entfernt.id);
       }
 
       res.status(204).send();

@@ -48,6 +48,9 @@ export interface EintragInput {
 }
 
 export const MAX_BILD_BYTES = 1_500_000;
+export const MAX_BILDER_PRO_LISTE = 50;
+export const MAX_UNVERKNUEPFTE_BILDER_PRO_LISTE = 10;
+export const BILD_UPLOAD_TTL_MS = 15 * 60 * 1000;
 export const ERLAUBTE_BILD_TYPEN = new Set<BildContentType>([
   'image/jpeg',
   'image/png',

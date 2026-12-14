@@ -8,6 +8,8 @@ services:
 
   api:
     ports: !reset []
+    environment:
+      TRUST_PROXY: "1"
     deploy:
       replicas: 3
 

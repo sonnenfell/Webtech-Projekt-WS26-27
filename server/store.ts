@@ -36,7 +36,17 @@ export type MitgliedEntfernenErgebnis =
   | 'letztes_mitglied'
   | 'letzter_admin';
 
-/** Speicher-Abstraktion für Benutzer, Sitzungen, Pflegelisten und ausgelagerte Bilder. */
+export interface BildBestand {
+  gesamt: number;
+  unverknuepft: number;
+}
+
+export interface RateLimitPruefung {
+  erlaubt: boolean;
+  restSekunden: number;
+}
+
+/** Speicher-Abstraktion für Benutzer, Sitzungen, Pflegelisten, ausgelagerte Bilder und Rate-Limits. */
 export interface PflegeStore {
   zaehleBenutzer(): Promise<number>;
   findeBenutzerOeffentlichNachId(id: string): Promise<BenutzerOeffentlich | null>;
@@ -80,8 +90,25 @@ export interface PflegeStore {
 
   erstelleBild(bild: BildDokument): Promise<void>;
   findeBildNachId(id: string): Promise<BildDokument | null>;
+  zaehleBilderFuerListe(listeId: string, jetzt?: Date): Promise<BildBestand>;
+  bindeBildAnEintrag(
+    bildId: string,
+    listeId: string,
+    eintragId: string,
+    jetzt?: Date,
+  ): Promise<boolean>;
   loescheBild(id: string): Promise<boolean>;
+  loescheBildFuerEintrag(listeId: string, bildId: string, eintragId: string): Promise<boolean>;
   loescheBilderFuerListe(listeId: string): Promise<number>;
+  bereinigeAbgelaufeneBilder(jetzt?: Date): Promise<number>;
+  bereinigeVerwaisteBilder(jetzt?: Date): Promise<number>;
+
+  pruefeRateLimit(
+    schluessel: string,
+    maxAnfragen: number,
+    fensterMs: number,
+    jetzt?: Date,
+  ): Promise<RateLimitPruefung>;
 
   reichereListeAn(liste: PflegeListeDokument, betrachterUserId: string): Promise<PflegeListeAntwort>;
 }

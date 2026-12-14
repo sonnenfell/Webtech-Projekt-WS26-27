@@ -51,4 +51,15 @@ export interface BildDokument {
   daten: Buffer;
   erstelltVonUserId: string;
   erstelltAm: string;
+  /** Verknüpfter Pflegeeintrag; schützt vor Mehrfachverwendung und fremder Löschung. */
+  eintragId?: string;
+  /** Ablaufzeitpunkt noch unverknüpfter Uploads für den TTL-Index (wird bei Verknüpfung entfernt). */
+  laeuftAbAm?: Date;
+}
+
+/** In MongoDB persistierter Fixed-Window-Zähler für verteiltes Rate-Limiting über API-Replikas hinweg. */
+export interface RateLimitDokument {
+  schluessel: string;
+  anzahl: number;
+  laeuftAbAm: Date;
 }

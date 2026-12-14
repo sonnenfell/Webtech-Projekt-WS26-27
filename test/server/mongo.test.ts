@@ -56,12 +56,13 @@ describe('PflegeRunde MongoDB-Integrationstest', () => {
     }
   });
 
-  it('legt Indizes inkl. Unique-Indizes, Bilder-Indizes und TTL-Index fuer Sitzungen an', async () => {
+  it('legt Indizes inkl. Unique-Indizes, Bilder-Indizes und TTL-Indizes für Sitzungen, Bilder und Rate-Limits an', async () => {
     const db = store.getDb();
     const benutzerIndizes = await db.collection('benutzer').indexes();
     const listenIndizes = await db.collection('listen').indexes();
     const sitzungenIndizes = await db.collection('sitzungen').indexes();
     const bilderIndizes = await db.collection('bilder').indexes();
+    const rateLimitsIndizes = await db.collection('rate_limits').indexes();
 
     expect(benutzerIndizes.some((idx) => idx.key.id === 1 && idx.unique === true)).toBe(true);
     expect(benutzerIndizes.some((idx) => idx.key.email === 1 && idx.unique === true)).toBe(true);
@@ -72,6 +73,15 @@ describe('PflegeRunde MongoDB-Integrationstest', () => {
     ).toBe(true);
     expect(bilderIndizes.some((idx) => idx.key.id === 1 && idx.unique === true)).toBe(true);
     expect(bilderIndizes.some((idx) => idx.key.listeId === 1)).toBe(true);
+    expect(
+      bilderIndizes.some((idx) => idx.key.laeuftAbAm === 1 && idx.expireAfterSeconds === 0),
+    ).toBe(true);
+    expect(rateLimitsIndizes.some((idx) => idx.key.schluessel === 1 && idx.unique === true)).toBe(
+      true,
+    );
+    expect(
+      rateLimitsIndizes.some((idx) => idx.key.laeuftAbAm === 1 && idx.expireAfterSeconds === 0),
+    ).toBe(true);
   });
 
   it('seedet Demo-Daten idempotent und blendet passwortHash sowie _id per Projektion aus', async () => {
@@ -96,7 +106,7 @@ describe('PflegeRunde MongoDB-Integrationstest', () => {
     expect(oeffentlich).not.toHaveProperty('_id');
   });
 
-  it('persistiert Listen, ausgelagerte binaere Bilder, atomare Updates und Kaskadenloeschung in MongoDB', async () => {
+  it('persistiert Listen, ausgelagerte binäre Bilder, atomare Updates und Kaskadenlöschung in MongoDB', async () => {
     const cookie = await anmelden('max@wg-koblenz.de');
 
     // Neue Liste anlegen
@@ -109,7 +119,7 @@ describe('PflegeRunde MongoDB-Integrationstest', () => {
     const liste = (await listeRes.json()) as PflegeListeAntwort;
     expect(liste).not.toHaveProperty('_id');
 
-    // Binaeres Bild in Collection "bilder" hochladen
+    // Binäres Bild in Collection "bilder" hochladen
     const bildUploadRes = await fetch(`${baseUrl}/api/listen/${liste.id}/bilder`, {
       method: 'POST',
       headers: { 'Content-Type': 'image/png', Cookie: cookie },
@@ -153,8 +163,10 @@ describe('PflegeRunde MongoDB-Integrationstest', () => {
 
     const gespeichertesBild = await store.findeBildNachId(bild.id);
     expect(gespeichertesBild?.daten).toEqual(PNG_BYTES);
+    expect(gespeichertesBild?.eintragId).toBe(eintrag.id);
+    expect(gespeichertesBild?.laeuftAbAm).toBeUndefined();
 
-    // Liste per DELETE loeschen -> entfernt Liste und verknuepftes Bild kaskadierend
+    // Liste per DELETE löschen -> entfernt Liste und verknüpftes Bild kaskadierend
     const deleteRes = await fetch(`${baseUrl}/api/listen/${liste.id}`, {
       method: 'DELETE',
       headers: { Cookie: cookie },
@@ -164,7 +176,7 @@ describe('PflegeRunde MongoDB-Integrationstest', () => {
     expect(await store.findeBildNachId(bild.id)).toBeNull();
   });
 
-  it('loest einen Einmal-Zugangscode bei parallelen Beitritten atomar nur genau einmal ein', async () => {
+  it('löst einen Einmal-Zugangscode bei parallelen Beitritten atomar nur genau einmal ein', async () => {
     const lisaCookie = await anmelden('lisa@wg-koblenz.de');
     const petraCookie = await anmelden('petra@nachbarschaft.de');
 
@@ -186,5 +198,199 @@ describe('PflegeRunde MongoDB-Integrationstest', () => {
 
     const buero = await store.findeListeDokumentNachId('liste-buero');
     expect(buero?.zugangscodes).toEqual([]);
+  });
+
+  it('erhält mindestens einen Admin bei parallelen Herabstufungen und parallelem Entfernen', async () => {
+    const maxCookie = await anmelden('max@wg-koblenz.de');
+    const lisaCookie = await anmelden('lisa@wg-koblenz.de');
+
+    // Eigene Testliste mit Max und Lisa als zwei Admins vorbereiten
+    const listeRes = await fetch(`${baseUrl}/api/listen`, {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json', Cookie: maxCookie },
+      body: JSON.stringify({ name: 'Parallel-Admin-Test' }),
+    });
+    expect(listeRes.status).toBe(201);
+    const liste = (await listeRes.json()) as PflegeListeAntwort;
+
+    try {
+      const codeRes = await fetch(`${baseUrl}/api/listen/${liste.id}/codes`, {
+        method: 'POST',
+        headers: { Cookie: maxCookie },
+      });
+      expect(codeRes.status).toBe(201);
+      const { code } = (await codeRes.json()) as { code: string };
+
+      const beitrittRes = await fetch(`${baseUrl}/api/listen/beitreten`, {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json', Cookie: lisaCookie },
+        body: JSON.stringify({ code }),
+      });
+      expect(beitrittRes.status).toBe(200);
+
+      const befoerdernRes = await fetch(
+        `${baseUrl}/api/listen/${liste.id}/mitglieder/user-lisa`,
+        {
+          method: 'PATCH',
+          headers: { 'Content-Type': 'application/json', Cookie: maxCookie },
+          body: JSON.stringify({ rolle: 'admin' }),
+        },
+      );
+      expect(befoerdernRes.status).toBe(200);
+
+      // Paralleles Herabstufen beider Admins: genau einer muss scheitern (400)
+      const [demoteMax, demoteLisa] = await Promise.all([
+        fetch(`${baseUrl}/api/listen/${liste.id}/mitglieder/user-max`, {
+          method: 'PATCH',
+          headers: { 'Content-Type': 'application/json', Cookie: lisaCookie },
+          body: JSON.stringify({ rolle: 'mitglied' }),
+        }),
+        fetch(`${baseUrl}/api/listen/${liste.id}/mitglieder/user-lisa`, {
+          method: 'PATCH',
+          headers: { 'Content-Type': 'application/json', Cookie: maxCookie },
+          body: JSON.stringify({ rolle: 'mitglied' }),
+        }),
+      ]);
+      expect([demoteMax.status, demoteLisa.status].sort((a, b) => a - b)).toEqual([200, 400]);
+
+      const nachDemote = await store.findeListeDokumentNachId(liste.id);
+      const adminsNachDemote = nachDemote?.mitglieder.filter((m) => m.rolle === 'admin') ?? [];
+      expect(adminsNachDemote).toHaveLength(1);
+
+      // Zweites Mitglied wieder zum Admin machen und parallelen Austritt beider Admins prüfen
+      const wiederAdminCookie = adminsNachDemote[0].userId === 'user-max' ? maxCookie : lisaCookie;
+      const herabgestufteId = adminsNachDemote[0].userId === 'user-max' ? 'user-lisa' : 'user-max';
+      const rePromote = await fetch(
+        `${baseUrl}/api/listen/${liste.id}/mitglieder/${herabgestufteId}`,
+        {
+          method: 'PATCH',
+          headers: { 'Content-Type': 'application/json', Cookie: wiederAdminCookie },
+          body: JSON.stringify({ rolle: 'admin' }),
+        },
+      );
+      expect(rePromote.status).toBe(200);
+
+      const [delMax, delLisa] = await Promise.all([
+        fetch(`${baseUrl}/api/listen/${liste.id}/mitglieder/user-max`, {
+          method: 'DELETE',
+          headers: { Cookie: maxCookie },
+        }),
+        fetch(`${baseUrl}/api/listen/${liste.id}/mitglieder/user-lisa`, {
+          method: 'DELETE',
+          headers: { Cookie: lisaCookie },
+        }),
+      ]);
+      expect([delMax.status, delLisa.status].sort((a, b) => a - b)).toEqual([204, 400]);
+
+      const nachAustritt = await store.findeListeDokumentNachId(liste.id);
+      expect(nachAustritt?.mitglieder).toHaveLength(1);
+      expect(nachAustritt?.mitglieder[0].rolle).toBe('admin');
+    } finally {
+      const aktuell = await store.findeListeDokumentNachId(liste.id);
+      if (aktuell) {
+        const restAdmin = aktuell.mitglieder.find((m) => m.rolle === 'admin');
+        if (restAdmin) {
+          const cookie = restAdmin.userId === 'user-max' ? maxCookie : lisaCookie;
+          await fetch(`${baseUrl}/api/listen/${liste.id}`, {
+            method: 'DELETE',
+            headers: { Cookie: cookie },
+          });
+        }
+      }
+    }
+  });
+
+  it('teilt Rate-Limit-Zähler über MongoDB hinweg zwischen mehreren API-Instanzen', async () => {
+    await store.getDb().collection('rate_limits').deleteMany({});
+    const app1 = createApp(store, { rateLimit: { fensterMs: 60_000, maxAnfragen: 2 } });
+    const app2 = createApp(store, { rateLimit: { fensterMs: 60_000, maxAnfragen: 2 } });
+
+    let server1!: Server;
+    let server2!: Server;
+    await Promise.all([
+      new Promise<void>((resolve) => {
+        server1 = app1.listen(0, '127.0.0.1', () => resolve());
+      }),
+      new Promise<void>((resolve) => {
+        server2 = app2.listen(0, '127.0.0.1', () => resolve());
+      }),
+    ]);
+
+    try {
+      const url1 = `http://127.0.0.1:${(server1.address() as AddressInfo).port}`;
+      const url2 = `http://127.0.0.1:${(server2.address() as AddressInfo).port}`;
+
+      const req1 = await fetch(`${url1}/api/auth/login`, {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({ kennung: 'max@wg-koblenz.de', passwort: DEMO_PASSWORT }),
+      });
+      expect(req1.status).toBe(200);
+
+      const req2 = await fetch(`${url2}/api/auth/login`, {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({ kennung: 'max@wg-koblenz.de', passwort: 'Falsch' }),
+      });
+      expect(req2.status).toBe(401);
+
+      const req3 = await fetch(`${url1}/api/auth/login`, {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({ kennung: 'max@wg-koblenz.de', passwort: DEMO_PASSWORT }),
+      });
+      expect(req3.status).toBe(429);
+      expect(Number(req3.headers.get('retry-after'))).toBeGreaterThanOrEqual(1);
+    } finally {
+      await Promise.all([
+        new Promise<void>((resolve, reject) => {
+          server1.close((err) => (err ? reject(err) : resolve()));
+        }),
+        new Promise<void>((resolve, reject) => {
+          server2.close((err) => (err ? reject(err) : resolve()));
+        }),
+      ]);
+      await store.getDb().collection('rate_limits').deleteMany({});
+    }
+  });
+
+  it('bereinigt verwaiste und abgelaufene Bilder über bereinigeVerwaisteBilder', async () => {
+    await store.erstelleBild({
+      id: 'bild-waise-liste',
+      listeId: 'liste-gibts-nicht',
+      contentType: 'image/png',
+      daten: PNG_BYTES,
+      erstelltVonUserId: 'user-max',
+      erstelltAm: new Date().toISOString(),
+      eintragId: 'eintrag-alt',
+    });
+    await store.erstelleBild({
+      id: 'bild-abgelaufen-mongo',
+      listeId: 'liste-wg-haushalt',
+      contentType: 'image/png',
+      daten: PNG_BYTES,
+      erstelltVonUserId: 'user-max',
+      erstelltAm: new Date(Date.now() - 60_000).toISOString(),
+      laeuftAbAm: new Date(Date.now() - 1_000),
+    });
+    await store.erstelleBild({
+      id: 'bild-gueltig-mongo',
+      listeId: 'liste-wg-haushalt',
+      contentType: 'image/png',
+      daten: PNG_BYTES,
+      erstelltVonUserId: 'user-max',
+      erstelltAm: new Date().toISOString(),
+      eintragId: 'eintrag-katze',
+    });
+
+    try {
+      const bereinigt = await store.bereinigeVerwaisteBilder();
+      expect(bereinigt).toBe(2);
+      expect(await store.findeBildNachId('bild-waise-liste')).toBeNull();
+      expect(await store.findeBildNachId('bild-abgelaufen-mongo')).toBeNull();
+      expect(await store.findeBildNachId('bild-gueltig-mongo')).not.toBeNull();
+    } finally {
+      await store.loescheBild('bild-gueltig-mongo');
+    }
   });
 });

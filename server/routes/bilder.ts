@@ -40,8 +40,8 @@ export function erstelleBilderRouter(store: PflegeStore): Router {
 
       res.setHeader('Content-Type', bild.contentType);
       res.setHeader('Content-Length', String(bild.daten.length));
-      // Unveränderliches Bild unter UUID-ID nur privat cachen (nicht im öffentlichen Shared-Cache)
-      res.setHeader('Cache-Control', 'private, max-age=31536000, immutable');
+      // Listengeschützte Fotos dürfen nach Abmeldung, Ausschluss oder Löschung nicht aus dem Cache kommen
+      res.setHeader('Cache-Control', 'no-store');
       res.setHeader('X-Content-Type-Options', 'nosniff');
       res.status(200).send(bild.daten);
     } catch (fehler) {
