@@ -2,7 +2,15 @@ import { fireEvent, render, screen, waitFor, within } from '@testing-library/rea
 import userEvent from '@testing-library/user-event';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { App } from './App';
-import type { Benutzer, PflegeEintrag, PflegeListe, Zugangscode } from './types/pflege';
+import { IntervallAuswahl } from './components/IntervallAuswahl';
+import type {
+  Benutzer,
+  IntervallConfig,
+  MitgliedRolle,
+  PflegeEintrag,
+  PflegeListe,
+  Zugangscode,
+} from './types/pflege';
 
 interface MockServerOptionen {
   startBenutzer?: 'max' | 'lisa' | null;
@@ -150,6 +158,15 @@ function jsonResponse(status: number, body?: unknown): Response {
   });
 }
 
+function extrahiereHeaderMap(headersInit?: HeadersInit): Record<string, string> {
+  const map: Record<string, string> = {};
+  if (!headersInit) return map;
+  new Headers(headersInit).forEach((wert, schluessel) => {
+    map[schluessel.toLowerCase()] = wert;
+  });
+  return map;
+}
+
 function erstelleMockFetch(optionen: MockServerOptionen = {}) {
   let aktiverBenutzer: Benutzer | null =
     optionen.startBenutzer === 'max'
@@ -161,16 +178,22 @@ function erstelleMockFetch(optionen: MockServerOptionen = {}) {
   let listen = erstelleTestListen();
   let zaehler = 1;
 
-  const aufrufe: Array<{ method: string; path: string; body?: unknown }> = [];
+  const aufrufe: Array<{
+    method: string;
+    path: string;
+    body?: unknown;
+    headers: Record<string, string>;
+  }> = [];
 
   const mockFetch = vi.fn(async (input: RequestInfo | URL, init?: RequestInit) => {
     const url = typeof input === 'string' ? input : input.toString();
     const path = new URL(url).pathname;
     const method = (init?.method ?? 'GET').toUpperCase();
+    const headers = extrahiereHeaderMap(init?.headers);
     const body =
       typeof init?.body === 'string' && init.body.length > 0 ? JSON.parse(init.body) : undefined;
 
-    aufrufe.push({ method, path, body });
+    aufrufe.push({ method, path, body, headers });
 
     if (verbleibendeNetzwerkFehler > 0) {
       verbleibendeNetzwerkFehler -= 1;
@@ -274,10 +297,10 @@ function erstelleMockFetch(optionen: MockServerOptionen = {}) {
       return jsonResponse(200, aktualisiert);
     }
 
-    // Liste aktualisieren (PATCH /api/listen/:listeId)
-    const patchListeMatch = /^\/api\/listen\/([^/]+)$/.exec(path);
-    if (method === 'PATCH' && patchListeMatch) {
-      const listeId = decodeURIComponent(patchListeMatch[1]);
+    // Liste aktualisieren / loeschen
+    const listeMatch = /^\/api\/listen\/([^/]+)$/.exec(path);
+    if (method === 'PATCH' && listeMatch) {
+      const listeId = decodeURIComponent(listeMatch[1]);
       const ziel = listen.find((l) => l.id === listeId);
       if (!ziel) return jsonResponse(404, { error: 'Liste nicht gefunden.' });
       const mitglied = ziel.mitglieder.find((m) => m.userId === aktiverBenutzer?.id);
@@ -288,6 +311,25 @@ function erstelleMockFetch(optionen: MockServerOptionen = {}) {
       const aktualisiert: PflegeListe = { ...ziel, ...patch };
       listen = listen.map((l) => (l.id === listeId ? aktualisiert : l));
       return jsonResponse(200, aktualisiert);
+    }
+
+    if (method === 'DELETE' && listeMatch) {
+      const listeId = decodeURIComponent(listeMatch[1]);
+      const ziel = listen.find((l) => l.id === listeId);
+      if (!ziel) return jsonResponse(404, { error: 'Liste nicht gefunden.' });
+      const mitglied = ziel.mitglieder.find((m) => m.userId === aktiverBenutzer?.id);
+      if (mitglied?.rolle !== 'admin') {
+        return jsonResponse(403, { error: 'Nur Administratoren dürfen diese Aktion ausführen.' });
+      }
+      listen = listen.filter((l) => l.id !== listeId);
+      return jsonResponse(204);
+    }
+
+    // Bild hochladen
+    const postBildMatch = /^\/api\/listen\/([^/]+)\/bilder$/.exec(path);
+    if (method === 'POST' && postBildMatch) {
+      const id = `bild-test-${zaehler++}`;
+      return jsonResponse(201, { id, url: `/api/bilder/${id}` });
     }
 
     // Eintrag erstellen
@@ -348,9 +390,11 @@ function erstelleMockFetch(optionen: MockServerOptionen = {}) {
       const aktualisiert: PflegeEintrag = {
         ...eintrag,
         ...payload,
-        foto: payload.foto === null ? undefined : (payload.foto ?? eintrag.foto),
+        foto: payload.foto === null || payload.foto === undefined ? undefined : payload.foto,
         abgedecktBis:
-          payload.abgedecktBis === null ? undefined : (payload.abgedecktBis ?? eintrag.abgedecktBis),
+          payload.abgedecktBis === null || payload.abgedecktBis === undefined
+            ? undefined
+            : payload.abgedecktBis,
       };
       listen = listen.map((l) =>
         l.id === listeId
@@ -385,11 +429,29 @@ function erstelleMockFetch(optionen: MockServerOptionen = {}) {
       return jsonResponse(201, neuerCode);
     }
 
-    // Mitglied entfernen / selbst verlassen
-    const deleteMitgliedMatch = /^\/api\/listen\/([^/]+)\/mitglieder\/([^/]+)$/.exec(path);
-    if (method === 'DELETE' && deleteMitgliedMatch) {
-      const listeId = decodeURIComponent(deleteMitgliedMatch[1]);
-      const userId = decodeURIComponent(deleteMitgliedMatch[2]);
+    // Mitgliedsrolle aendern / Mitglied entfernen
+    const mitgliedMatch = /^\/api\/listen\/([^/]+)\/mitglieder\/([^/]+)$/.exec(path);
+    if (method === 'PATCH' && mitgliedMatch) {
+      const listeId = decodeURIComponent(mitgliedMatch[1]);
+      const userId = decodeURIComponent(mitgliedMatch[2]);
+      const ziel = listen.find((l) => l.id === listeId);
+      if (!ziel) return jsonResponse(404, { error: 'Liste nicht gefunden.' });
+      const anfragender = ziel.mitglieder.find((m) => m.userId === aktiverBenutzer?.id);
+      if (anfragender?.rolle !== 'admin') {
+        return jsonResponse(403, { error: 'Nur Administratoren dürfen Rollen ändern.' });
+      }
+      const { rolle } = body as { rolle: MitgliedRolle };
+      const aktualisiert: PflegeListe = {
+        ...ziel,
+        mitglieder: ziel.mitglieder.map((m) => (m.userId === userId ? { ...m, rolle } : m)),
+      };
+      listen = listen.map((l) => (l.id === listeId ? aktualisiert : l));
+      return jsonResponse(200, aktualisiert);
+    }
+
+    if (method === 'DELETE' && mitgliedMatch) {
+      const listeId = decodeURIComponent(mitgliedMatch[1]);
+      const userId = decodeURIComponent(mitgliedMatch[2]);
       const ziel = listen.find((l) => l.id === listeId);
       if (!ziel) return jsonResponse(404, { error: 'Liste nicht gefunden.' });
       const anfragender = ziel.mitglieder.find((m) => m.userId === aktiverBenutzer?.id);
@@ -421,8 +483,8 @@ describe('PflegeRunde Frontend (API-Integration)', () => {
     vi.unstubAllGlobals();
   });
 
-  it('zeigt im abgemeldeten Zustand direkt die Anmeldeseite ohne fremde Liste oder Abbrechen-Sackgasse', async () => {
-    erstelleMockFetch({ startBenutzer: null });
+  it('zeigt im abgemeldeten Zustand direkt die Anmeldeseite ohne unnoetigen Content-Type-Header bei GET', async () => {
+    const { aufrufe } = erstelleMockFetch({ startBenutzer: null });
     render(<App />);
 
     expect(
@@ -436,6 +498,10 @@ describe('PflegeRunde Frontend (API-Integration)', () => {
     expect(
       screen.queryByRole('button', { name: /Beispieldaten zurücksetzen/i }),
     ).not.toBeInTheDocument();
+
+    const getAuthMe = aufrufe.find((a) => a.method === 'GET' && a.path === '/api/auth/me');
+    expect(getAuthMe).toBeDefined();
+    expect(getAuthMe?.headers['content-type']).toBeUndefined();
   });
 
   it('zeigt bei nicht erreichbarem Backend eine Fehlerkarte und laedt bei "Erneut versuchen" neu', async () => {
@@ -450,7 +516,7 @@ describe('PflegeRunde Frontend (API-Integration)', () => {
     expect(await screen.findByRole('button', { name: 'WG-Haushalt' })).toBeInTheDocument();
   });
 
-  it('meldet ueber Demo-Buttons per POST /api/auth/login an (Max sieht Dropdown, Lisa nicht)', async () => {
+  it('meldet ueber Demo-Buttons per POST /api/auth/login an und setzt Content-Type gezielt nur bei Body', async () => {
     const user = userEvent.setup();
     const { aufrufe } = erstelleMockFetch({ startBenutzer: null });
     render(<App />);
@@ -461,14 +527,17 @@ describe('PflegeRunde Frontend (API-Integration)', () => {
     // Max hat 2 Listen -> Dropdown-Button sichtbar
     const listenAuswahl = await screen.findByRole('button', { name: 'WG-Haushalt' });
     expect(listenAuswahl).toBeInTheDocument();
-    expect(
-      aufrufe.some(
-        (a) =>
-          a.method === 'POST' &&
-          a.path === '/api/auth/login' &&
-          (a.body as { kennung?: string })?.kennung === 'max@wg-koblenz.de',
-      ),
-    ).toBe(true);
+    const loginAufruf = aufrufe.find(
+      (a) =>
+        a.method === 'POST' &&
+        a.path === '/api/auth/login' &&
+        (a.body as { kennung?: string })?.kennung === 'max@wg-koblenz.de',
+    );
+    expect(loginAufruf).toBeDefined();
+    expect(loginAufruf?.headers['content-type']).toBe('application/json');
+
+    const getListenAufruf = aufrufe.find((a) => a.method === 'GET' && a.path === '/api/listen');
+    expect(getListenAufruf?.headers['content-type']).toBeUndefined();
 
     // Abmelden und als Lisa (1 Liste) anmelden
     await user.click(screen.getByRole('button', { name: 'Max' }));
@@ -492,11 +561,11 @@ describe('PflegeRunde Frontend (API-Integration)', () => {
     await user.click(erledigtKnopf);
 
     expect(await screen.findByText('Katze Minka als erledigt markiert.')).toBeInTheDocument();
-    expect(
-      aufrufe.some(
-        (a) => a.method === 'POST' && a.path === '/api/listen/liste-wg/eintraege/eintrag-minka/erledigt',
-      ),
-    ).toBe(true);
+    const erledigtAufruf = aufrufe.find(
+      (a) => a.method === 'POST' && a.path === '/api/listen/liste-wg/eintraege/eintrag-minka/erledigt',
+    );
+    expect(erledigtAufruf).toBeDefined();
+    expect(erledigtAufruf?.headers['content-type']).toBeUndefined();
 
     await user.click(screen.getByRole('button', { name: 'Rückgängig' }));
     expect(await screen.findByText('Markierung für Katze Minka zurückgesetzt.')).toBeInTheDocument();
@@ -516,13 +585,21 @@ describe('PflegeRunde Frontend (API-Integration)', () => {
     ).toBeInTheDocument();
   });
 
-  it('legt neuen Eintrag an (POST) inkl. IntervallAuswahl (max 5 Zeiten, stabiles Entfernen, Mo-So)', async () => {
+  it('laedt Fotos binaer ueber POST /bilder hoch und legt neuen Eintrag (POST) an', async () => {
     const user = userEvent.setup();
     const { aufrufe } = erstelleMockFetch({ startBenutzer: 'max' });
     render(<App />);
 
     await user.click(await screen.findByRole('button', { name: 'Neuer Eintrag' }));
     expect(screen.getByRole('heading', { level: 1, name: 'Neuer Eintrag' })).toBeInTheDocument();
+
+    // Foto auswaehlen
+    const bildDatei = new File([new Uint8Array([0x89, 0x50, 0x4e, 0x47, 0x0d, 0x0a, 0x1a, 0x0a])], 'farn.png', {
+      type: 'image/png',
+    });
+    const fotoInput = document.getElementById('eintrag-foto') as HTMLInputElement;
+    await user.upload(fotoInput, bildDatei);
+    expect(await screen.findByText('farn.png')).toBeInTheDocument();
 
     // Intervall ausklappen
     await user.click(screen.getByRole('button', { name: /Intervall/i }));
@@ -558,13 +635,22 @@ describe('PflegeRunde Frontend (API-Integration)', () => {
 
     expect(await screen.findByRole('heading', { name: 'Farn im Bad' })).toBeInTheDocument();
     expect(
-      aufrufe.some((a) => a.method === 'POST' && a.path === '/api/listen/liste-wg/eintraege'),
+      aufrufe.some(
+        (a) =>
+          a.method === 'POST' &&
+          a.path === '/api/listen/liste-wg/bilder' &&
+          a.headers['content-type'] === 'image/png',
+      ),
     ).toBe(true);
+    const createAufruf = aufrufe.find(
+      (a) => a.method === 'POST' && a.path === '/api/listen/liste-wg/eintraege',
+    );
+    expect((createAufruf?.body as { foto?: string })?.foto).toMatch(/^\/api\/bilder\/bild-/);
   });
 
-  it('prueft Rollen in ListenEinstellungen: Admin darf verwalten, Mitglied sieht Nur-Lesen und "Liste verlassen"', async () => {
+  it('prueft Rollenuebergabe, Listenloeschung und Admin-Schutz in ListenEinstellungen', async () => {
     const user = userEvent.setup();
-    erstelleMockFetch({ startBenutzer: 'max' });
+    const { aufrufe } = erstelleMockFetch({ startBenutzer: 'max' });
     render(<App />);
 
     // 1. Admin (Max) öffnet Einstellungen
@@ -577,6 +663,18 @@ describe('PflegeRunde Frontend (API-Integration)', () => {
     await user.type(nameInput, 'WG-Koblenz');
     await user.click(screen.getByRole('button', { name: 'Speichern' }));
     expect(await screen.findByText('Listenname wurde gespeichert.')).toBeInTheDocument();
+
+    // Rollenuebergabe an Lisa
+    await user.click(screen.getByRole('button', { name: /Lisa zur Verwaltung machen/i }));
+    expect(await screen.findByText(/Lisa hat jetzt die Rolle "Verwaltung"/i)).toBeInTheDocument();
+    expect(
+      aufrufe.some(
+        (a) =>
+          a.method === 'PATCH' &&
+          a.path === '/api/listen/liste-wg/mitglieder/user-lisa' &&
+          (a.body as { rolle?: string })?.rolle === 'admin',
+      ),
+    ).toBe(true);
 
     // Checkbox umschalten und neuen Code generieren
     const begrenztBox = screen.getByLabelText(/Gültigkeit auf 24 Stunden begrenzen/i);
@@ -593,11 +691,24 @@ describe('PflegeRunde Frontend (API-Integration)', () => {
     if (lisaZeile) {
       await user.click(within(lisaZeile).getByRole('button', { name: 'Entfernen' }));
     }
-    const dialog = screen.getByRole('alertdialog');
-    await user.click(within(dialog).getByRole('button', { name: 'Ja, entfernen' }));
+    const entfernenDialog = screen.getByRole('alertdialog');
+    await user.click(within(entfernenDialog).getByRole('button', { name: 'Ja, entfernen' }));
     await waitFor(() => {
       expect(screen.queryByText('lisa@wg-koblenz.de')).not.toBeInTheDocument();
     });
+
+    // Liste dauerhaft loeschen -> Bestaetigungsdialog -> Zurueck zur verbleibenden Liste
+    await user.click(screen.getByRole('button', { name: 'Liste dauerhaft löschen' }));
+    const loeschDialog = screen.getByRole('alertdialog');
+    expect(loeschDialog).toHaveTextContent(/Liste wirklich löschen/i);
+    await user.click(within(loeschDialog).getByRole('button', { name: 'Ja, Liste löschen' }));
+
+    expect(
+      await screen.findByRole('heading', { level: 1, name: 'Büro-Pflanzen (Etage 2)' }),
+    ).toBeInTheDocument();
+    expect(aufrufe.some((a) => a.method === 'DELETE' && a.path === '/api/listen/liste-wg')).toBe(
+      true,
+    );
   });
 
   it('zeigt normalen Mitgliedern in ListenEinstellungen Nur-Lesen-Ansicht und "Liste verlassen" ohne Admin-Aktionen', async () => {
@@ -614,6 +725,8 @@ describe('PflegeRunde Frontend (API-Integration)', () => {
       screen.getByText(/Nur die Listenverwaltung kann den Listennamen, Mitglieder und Zugangscodes ändern/i),
     ).toBeInTheDocument();
     expect(screen.queryByRole('button', { name: 'Entfernen' })).not.toBeInTheDocument();
+    expect(screen.queryByRole('button', { name: /zur Verwaltung machen/i })).not.toBeInTheDocument();
+    expect(screen.queryByRole('button', { name: 'Liste dauerhaft löschen' })).not.toBeInTheDocument();
     expect(
       screen.queryByRole('button', { name: 'Neuen Zugangscode generieren' }),
     ).not.toBeInTheDocument();
@@ -671,5 +784,31 @@ describe('PflegeRunde Frontend (API-Integration)', () => {
     expect(aufrufe.some((a) => a.method === 'POST' && a.path === '/api/listen/beitreten')).toBe(
       true,
     );
+  });
+
+  it('synchronisiert IntervallAuswahl bei extern geaenderten wert.uhrzeiten-Props', async () => {
+    const user = userEvent.setup();
+    const initial: IntervallConfig = {
+      typ: 'taeglich',
+      uhrzeiten: ['09:00'],
+      wochentage: [0, 1, 2, 3, 4, 5, 6],
+      woechentag: 0,
+    };
+    const { rerender } = render(<IntervallAuswahl wert={initial} onChange={() => {}} />);
+
+    await user.click(screen.getByRole('button', { name: /Täglich \(09:00 Uhr\)/i }));
+    const feldAlt = screen.getAllByLabelText(/^Uhrzeit \d+$/i) as HTMLInputElement[];
+    expect(feldAlt.map((f) => f.value)).toEqual(['09:00']);
+
+    const geaendert: IntervallConfig = {
+      typ: 'taeglich',
+      uhrzeiten: ['07:30', '19:45'],
+      wochentage: [0, 1, 2, 3, 4, 5, 6],
+      woechentag: 0,
+    };
+    rerender(<IntervallAuswahl wert={geaendert} onChange={() => {}} />);
+
+    const felderNeu = screen.getAllByLabelText(/^Uhrzeit \d+$/i) as HTMLInputElement[];
+    expect(felderNeu.map((f) => f.value)).toEqual(['07:30', '19:45']);
   });
 });

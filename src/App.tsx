@@ -231,9 +231,16 @@ export function App() {
           aktuellerBenutzer={benutzer}
           speichert={daten.speichert}
           onNameSpeichern={(neuerName) => daten.listenNameSpeichern(listeId, neuerName)}
+          onMitgliedRolleAendern={(userId, rolle) =>
+            daten.mitgliedRolleAendern(listeId, userId, rolle)
+          }
           onMitgliedEntfernen={async (userId) => {
             const ergebnis = await daten.mitgliedEntfernen(listeId, userId);
             if (ergebnis.selbstVerlassen) navigiere('/', { meldungBehalten: true });
+          }}
+          onListeLoeschen={async () => {
+            const geloescht = await daten.listeLoeschen(listeId);
+            if (geloescht) navigiere('/', { meldungBehalten: true });
           }}
           onCodeEinstellungenAendern={(einstellungen) =>
             daten.codeEinstellungenAendern(listeId, einstellungen)

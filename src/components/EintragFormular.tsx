@@ -1,8 +1,9 @@
-import { useRef, useState } from 'react';
+import { useEffect, useRef, useState } from 'react';
+import { loeseFotoUrlAuf } from '../api/client';
 import type { EintragSpeicherEingabe } from '../hooks/usePflegeDaten';
 import type { Benutzer, IntervallConfig, Kategorie, PflegeEintrag } from '../types/pflege';
 import { verarbeiteFotoDatei } from '../utils/bild';
-import { ALLE_WOCHENTAGE, normalisiereUhrzeiten, zuDeutschemWochentag } from '../utils/intervall';
+import { ALLE_WOCHENTAGE, normalisiereUhrzeiten, zuDeutschemWochentag } from '../../shared/intervall';
 import { BlattIcon, KameraIcon, PfoteIcon } from './Icons';
 import { IntervallAuswahl } from './IntervallAuswahl';
 import { ZurueckButton } from './ZurueckButton';
@@ -54,6 +55,8 @@ export function EintragFormular({
       },
   );
   const [foto, setFoto] = useState<string | undefined>(eintrag?.foto);
+  const [fotoDatei, setFotoDatei] = useState<Blob | null>(null);
+  const [vorschauUrl, setVorschauUrl] = useState<string | undefined>(undefined);
   const [fotoName, setFotoName] = useState(
     eintrag?.foto ? 'Aktuelles Standortfoto' : 'Keine Datei ausgewählt',
   );
@@ -70,14 +73,26 @@ export function EintragFormular({
 
   const beschaeftigt = speichert || sendet;
 
+  useEffect(() => {
+    return () => {
+      if (vorschauUrl && typeof URL.revokeObjectURL === 'function') {
+        URL.revokeObjectURL(vorschauUrl);
+      }
+    };
+  }, [vorschauUrl]);
+
   async function beiFotoAuswahl(event: React.ChangeEvent<HTMLInputElement>) {
     const datei = event.target.files?.[0];
     if (!datei) return;
     setFehler('');
     try {
-      const dataUrl = await verarbeiteFotoDatei(datei);
-      setFoto(dataUrl);
+      const blob = await verarbeiteFotoDatei(datei);
+      setFotoDatei(blob);
+      setFoto(undefined);
       setFotoName(datei.name);
+      if (typeof URL.createObjectURL === 'function') {
+        setVorschauUrl(URL.createObjectURL(blob));
+      }
     } catch (err) {
       setFehler(err instanceof Error ? err.message : 'Foto konnte nicht geladen werden.');
     }
@@ -105,7 +120,8 @@ export function EintragFormular({
       standort: standort.trim(),
       aufgabe: aufgabe.trim(),
       intervall: sauberesIntervall,
-      foto,
+      foto: fotoDatei ? undefined : neu ? foto : (foto ?? null),
+      ...(fotoDatei ? { fotoDatei } : {}),
     };
 
     if (!neu) {
@@ -116,16 +132,12 @@ export function EintragFormular({
       }
       payload.zuletztErledigtAm = korrigiertesDatum.toISOString();
       payload.zuletztErledigtVon = zuletztVon.trim() || aktuellerBenutzer.name;
-      // Foto explizit per null entfernen, wenn es zuvor gesetzt war und im Formular gelöscht wurde
-      if (foto === undefined && eintrag?.foto) {
-        payload.foto = null;
-      }
       // abgedecktBis nur zurücksetzen, wenn der Erledigungszeitpunkt tatsächlich geändert wurde;
       // bei unverändertem Zeitstempel eine bestehende Vorab-Abdeckung explizit beibehalten
       if (zuletztLokal !== initialesZuletztLokal) {
         payload.abgedecktBis = null;
-      } else if (eintrag?.abgedecktBis) {
-        payload.abgedecktBis = eintrag.abgedecktBis;
+      } else {
+        payload.abgedecktBis = eintrag?.abgedecktBis ?? null;
       }
     }
 
@@ -147,6 +159,7 @@ export function EintragFormular({
   const bekanntePersonen = Array.from(
     new Set([aktuellerBenutzer.name, ...mitgliederNamen, zuletztVon].filter(Boolean)),
   );
+  const angezeigtesFoto = vorschauUrl ?? loeseFotoUrlAuf(foto);
 
   return (
     <section className="formular-seite">
@@ -233,10 +246,10 @@ export function EintragFormular({
               <span className={styles.fotoDateiname}>{fotoName}</span>
             </div>
 
-            {foto && (
+            {angezeigtesFoto && (
               <div className={styles.fotoVorschauWrap}>
                 <img
-                  src={foto}
+                  src={angezeigtesFoto}
                   alt={`Vorschau für ${name || 'Eintrag'}`}
                   className={styles.fotoVorschauBild}
                   width={640}
@@ -247,6 +260,8 @@ export function EintragFormular({
                   className={styles.fotoEntfernenKnopf}
                   disabled={beschaeftigt}
                   onClick={() => {
+                    setFotoDatei(null);
+                    setVorschauUrl(undefined);
                     setFoto(undefined);
                     setFotoName('Keine Datei ausgewählt');
                     if (fotoInputRef.current) {

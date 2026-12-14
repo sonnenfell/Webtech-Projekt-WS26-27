@@ -1,13 +1,14 @@
-/** Clientseitige Bildvalidierung und kompakte Komprimierung für API-Übertragung und MongoDB. */
+/** Clientseitige Bildvalidierung und kompakte Binär-Komprimierung für den Bilder-Upload. */
 
 export const MAX_BILD_DATEI_BYTES = 5 * 1024 * 1024;
+const MAX_UPLOAD_BYTES = 1_500_000;
 const ERLAUBTE_TYPEN = new Set(['image/jpeg', 'image/png', 'image/webp']);
 
 /**
  * Liest ein ausgewähltes Foto ein und verkleinert es bei Bedarf auf max. 900px Breite,
- * damit die Übertragung an die Web-API und die Speicherung in MongoDB kompakt bleiben.
+ * damit die Übertragung als binärer Upload kompakt unter 1,5 MB bleibt.
  */
-export async function verarbeiteFotoDatei(datei: File): Promise<string> {
+export async function verarbeiteFotoDatei(datei: File): Promise<Blob> {
   if (!ERLAUBTE_TYPEN.has(datei.type)) {
     throw new Error('Bitte nur JPG-, PNG- oder WebP-Bilder auswählen.');
   }
@@ -15,14 +16,17 @@ export async function verarbeiteFotoDatei(datei: File): Promise<string> {
     throw new Error('Das Bild ist größer als 5 MB. Bitte ein kleineres Foto wählen.');
   }
 
-  const rohDataUrl = await leseDateiAlsDataUrl(datei);
-
-  // Wenn das Bild bereits klein ist (< 250 KB) oder kein Canvas unterstützt wird, direkt nutzen
-  if (rohDataUrl.length < 250_000 || typeof document === 'undefined') {
-    return rohDataUrl;
+  // Kleine Dateien oder Umgebungen ohne DOM/Canvas direkt unverändert zurückgeben
+  if (datei.size < 250_000 || typeof document === 'undefined') {
+    return datei;
   }
 
-  return verkleinereBild(rohDataUrl, 900);
+  const rohDataUrl = await leseDateiAlsDataUrl(datei);
+  const ergebnis = await verkleinereBild(rohDataUrl, 900, datei);
+  if (ergebnis.size > MAX_UPLOAD_BYTES) {
+    throw new Error('Das verkleinerte Foto überschreitet die maximale Upload-Größe von 1,5 MB.');
+  }
+  return ergebnis;
 }
 
 function leseDateiAlsDataUrl(datei: File): Promise<string> {
@@ -37,7 +41,7 @@ function leseDateiAlsDataUrl(datei: File): Promise<string> {
   });
 }
 
-function verkleinereBild(dataUrl: string, maxBreite: number): Promise<string> {
+function verkleinereBild(dataUrl: string, maxBreite: number, original: File): Promise<Blob> {
   return new Promise((resolve) => {
     const img = new Image();
     img.onload = () => {
@@ -50,14 +54,23 @@ function verkleinereBild(dataUrl: string, maxBreite: number): Promise<string> {
       canvas.height = hoehe;
       const ctx = canvas.getContext('2d');
       if (!ctx) {
-        resolve(dataUrl);
+        resolve(original);
         return;
       }
       ctx.drawImage(img, 0, 0, breite, hoehe);
-      const komprimiert = canvas.toDataURL('image/jpeg', 0.8);
-      resolve(komprimiert.length < dataUrl.length ? komprimiert : dataUrl);
+      canvas.toBlob(
+        (komprimiert) => {
+          if (komprimiert && komprimiert.size < original.size) {
+            resolve(komprimiert);
+            return;
+          }
+          resolve(original);
+        },
+        'image/jpeg',
+        0.8,
+      );
     };
-    img.onerror = () => resolve(dataUrl);
+    img.onerror = () => resolve(original);
     img.src = dataUrl;
   });
 }
