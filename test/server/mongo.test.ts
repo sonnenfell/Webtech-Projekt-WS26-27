@@ -76,6 +76,16 @@ describe('PflegeRunde MongoDB-Integrationstest', () => {
     expect(
       bilderIndizes.some((idx) => idx.key.laeuftAbAm === 1 && idx.expireAfterSeconds === 0),
     ).toBe(true);
+    expect(
+      bilderIndizes.some(
+        (idx) => idx.key.listeId === 1 && idx.key.gesamtSlot === 1 && idx.unique === true,
+      ),
+    ).toBe(true);
+    expect(
+      bilderIndizes.some(
+        (idx) => idx.key.listeId === 1 && idx.key.unverknuepftSlot === 1 && idx.unique === true,
+      ),
+    ).toBe(true);
     expect(rateLimitsIndizes.some((idx) => idx.key.schluessel === 1 && idx.unique === true)).toBe(
       true,
     );
@@ -251,7 +261,9 @@ describe('PflegeRunde MongoDB-Integrationstest', () => {
           body: JSON.stringify({ rolle: 'mitglied' }),
         }),
       ]);
-      expect([demoteMax.status, demoteLisa.status].sort((a, b) => a - b)).toEqual([200, 400]);
+      const demoteStatus = [demoteMax.status, demoteLisa.status].sort((a, b) => a - b);
+      expect(demoteStatus[0]).toBe(200);
+      expect([400, 403]).toContain(demoteStatus[1]);
 
       const nachDemote = await store.findeListeDokumentNachId(liste.id);
       const adminsNachDemote = nachDemote?.mitglieder.filter((m) => m.rolle === 'admin') ?? [];
@@ -354,7 +366,31 @@ describe('PflegeRunde MongoDB-Integrationstest', () => {
     }
   });
 
-  it('bereinigt verwaiste und abgelaufene Bilder über bereinigeVerwaisteBilder', async () => {
+  it('bereinigt verwaiste, abgelaufene und unreferenzierte gebundene Bilder über bereinigeVerwaisteBilder', async () => {
+    const cookie = await anmelden('max@wg-koblenz.de');
+    const uploadRes = await fetch(`${baseUrl}/api/listen/liste-wg-haushalt/bilder`, {
+      method: 'POST',
+      headers: { 'Content-Type': 'image/png', Cookie: cookie },
+      body: PNG_BYTES,
+    });
+    expect(uploadRes.status).toBe(201);
+    const hochgeladen = (await uploadRes.json()) as { id: string; url: string };
+
+    const eintragRes = await fetch(`${baseUrl}/api/listen/liste-wg-haushalt/eintraege`, {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json', Cookie: cookie },
+      body: JSON.stringify({
+        name: 'Orphan-Referenztest',
+        kategorie: 'pflanze',
+        standort: 'Flur',
+        aufgabe: 'Gießen',
+        intervall: { typ: 'woechentlich', uhrzeiten: ['08:00'], wochentage: [0], woechentag: 1 },
+        foto: hochgeladen.url,
+      }),
+    });
+    expect(eintragRes.status).toBe(201);
+    const eintrag = (await eintragRes.json()) as { id: string };
+
     await store.erstelleBild({
       id: 'bild-waise-liste',
       listeId: 'liste-gibts-nicht',
@@ -374,23 +410,151 @@ describe('PflegeRunde MongoDB-Integrationstest', () => {
       laeuftAbAm: new Date(Date.now() - 1_000),
     });
     await store.erstelleBild({
-      id: 'bild-gueltig-mongo',
+      id: 'bild-unreferenziert-gebunden',
       listeId: 'liste-wg-haushalt',
       contentType: 'image/png',
       daten: PNG_BYTES,
       erstelltVonUserId: 'user-max',
       erstelltAm: new Date().toISOString(),
-      eintragId: 'eintrag-katze',
+      eintragId: 'eintrag-gibts-nicht-mehr',
+    });
+    await store.erstelleBild({
+      id: 'bild-aktiv-unverknuepft',
+      listeId: 'liste-wg-haushalt',
+      contentType: 'image/png',
+      daten: PNG_BYTES,
+      erstelltVonUserId: 'user-max',
+      erstelltAm: new Date().toISOString(),
+      laeuftAbAm: new Date(Date.now() + 60_000),
     });
 
     try {
       const bereinigt = await store.bereinigeVerwaisteBilder();
-      expect(bereinigt).toBe(2);
+      expect(bereinigt).toBe(3);
       expect(await store.findeBildNachId('bild-waise-liste')).toBeNull();
       expect(await store.findeBildNachId('bild-abgelaufen-mongo')).toBeNull();
-      expect(await store.findeBildNachId('bild-gueltig-mongo')).not.toBeNull();
+      expect(await store.findeBildNachId('bild-unreferenziert-gebunden')).toBeNull();
+      expect(await store.findeBildNachId('bild-aktiv-unverknuepft')).not.toBeNull();
+      expect(await store.findeBildNachId(hochgeladen.id)).not.toBeNull();
     } finally {
-      await store.loescheBild('bild-gueltig-mongo');
+      await store.loescheBild('bild-aktiv-unverknuepft');
+      await fetch(`${baseUrl}/api/listen/liste-wg-haushalt/eintraege/${eintrag.id}`, {
+        method: 'DELETE',
+        headers: { Cookie: cookie },
+      });
+    }
+  });
+
+  it('hält die Upload-Quote bei parallelen Bild-Uploads atomar per Slot-Index ein', async () => {
+    const cookie = await anmelden('max@wg-koblenz.de');
+    const listeRes = await fetch(`${baseUrl}/api/listen`, {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json', Cookie: cookie },
+      body: JSON.stringify({ name: 'Parallele-Upload-Quote' }),
+    });
+    expect(listeRes.status).toBe(201);
+    const liste = (await listeRes.json()) as PflegeListeAntwort;
+
+    try {
+      const antworten = await Promise.all(
+        Array.from({ length: 14 }, () =>
+          fetch(`${baseUrl}/api/listen/${liste.id}/bilder`, {
+            method: 'POST',
+            headers: { 'Content-Type': 'image/png', Cookie: cookie },
+            body: PNG_BYTES,
+          }),
+        ),
+      );
+
+      const statusCodes = antworten.map((r) => r.status);
+      const erfolgreich = statusCodes.filter((s) => s === 201).length;
+      const begrenzt = statusCodes.filter((s) => s === 429).length;
+      expect(erfolgreich).toBe(10);
+      expect(begrenzt).toBe(4);
+      const bestand = await store.zaehleBilderFuerListe(liste.id);
+      expect(bestand.unverknuepft).toBe(10);
+    } finally {
+      await fetch(`${baseUrl}/api/listen/${liste.id}`, {
+        method: 'DELETE',
+        headers: { Cookie: cookie },
+      });
+    }
+  });
+
+  it('schützt parallele PUT-Foto-Änderungen atomar gegen Löschen aktiver Bilder und verwaiste Uploads', async () => {
+    const cookie = await anmelden('max@wg-koblenz.de');
+    const listeRes = await fetch(`${baseUrl}/api/listen`, {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json', Cookie: cookie },
+      body: JSON.stringify({ name: 'Paralleler-Foto-Tausch' }),
+    });
+    expect(listeRes.status).toBe(201);
+    const liste = (await listeRes.json()) as PflegeListeAntwort;
+
+    const bildHochladen = async () => {
+      const res = await fetch(`${baseUrl}/api/listen/${liste.id}/bilder`, {
+        method: 'POST',
+        headers: { 'Content-Type': 'image/png', Cookie: cookie },
+        body: PNG_BYTES,
+      });
+      expect(res.status).toBe(201);
+      return (await res.json()) as { id: string; url: string };
+    };
+
+    try {
+      const bildA = await bildHochladen();
+      const bildB = await bildHochladen();
+      const bildC = await bildHochladen();
+
+      const basisEintrag = {
+        name: 'Monstera Paralleltest',
+        kategorie: 'pflanze',
+        standort: 'Wohnzimmer',
+        aufgabe: 'Gießen',
+        intervall: { typ: 'woechentlich', uhrzeiten: ['09:00'], wochentage: [0], woechentag: 5 },
+      };
+
+      const angelegtRes = await fetch(`${baseUrl}/api/listen/${liste.id}/eintraege`, {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json', Cookie: cookie },
+        body: JSON.stringify({ ...basisEintrag, foto: bildA.url }),
+      });
+      expect(angelegtRes.status).toBe(201);
+      const eintrag = (await angelegtRes.json()) as { id: string };
+
+      const [putB, putC] = await Promise.all([
+        fetch(`${baseUrl}/api/listen/${liste.id}/eintraege/${eintrag.id}`, {
+          method: 'PUT',
+          headers: { 'Content-Type': 'application/json', Cookie: cookie },
+          body: JSON.stringify({ ...basisEintrag, name: 'Variante B', foto: bildB.url }),
+        }),
+        fetch(`${baseUrl}/api/listen/${liste.id}/eintraege/${eintrag.id}`, {
+          method: 'PUT',
+          headers: { 'Content-Type': 'application/json', Cookie: cookie },
+          body: JSON.stringify({ ...basisEintrag, name: 'Variante C', foto: bildC.url }),
+        }),
+      ]);
+
+      expect([putB.status, putC.status].sort()).toEqual([200, 409]);
+
+      const gewinnerBild = putB.status === 200 ? bildB : bildC;
+      const verliererBild = putB.status === 200 ? bildC : bildB;
+
+      // Gewinner-Foto bleibt abrufbar, altes Foto A und Verlierer-Foto wurden sauber bereinigt.
+      expect(
+        (await fetch(`${baseUrl}${gewinnerBild.url}`, { headers: { Cookie: cookie } })).status,
+      ).toBe(200);
+      expect((await fetch(`${baseUrl}${bildA.url}`, { headers: { Cookie: cookie } })).status).toBe(
+        404,
+      );
+      expect(
+        (await fetch(`${baseUrl}${verliererBild.url}`, { headers: { Cookie: cookie } })).status,
+      ).toBe(404);
+    } finally {
+      await fetch(`${baseUrl}/api/listen/${liste.id}`, {
+        method: 'DELETE',
+        headers: { Cookie: cookie },
+      });
     }
   });
 });

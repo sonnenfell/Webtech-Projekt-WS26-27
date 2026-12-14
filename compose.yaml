@@ -25,11 +25,9 @@ services:
       MONGODB_DB: pflegerunde
       CORS_ORIGIN: http://localhost:8080
       COOKIE_SECURE: auto
-      # Diese Compose-Datei ist für lokale Demo- und Bewertungsstarts gedacht: Bei leerer DB
-      # werden Demo-Konten mit dem öffentlich dokumentierten Passwort angelegt.
-      # Für echte (produktive) Bereitstellungen unbedingt deaktivieren:
-      #   SEED_DEMO=false docker compose up -d --build
-      SEED_DEMO: ${SEED_DEMO:-true}
+      # Demo-Konten sind im Produktionsmodus standardmäßig deaktiviert;
+      # für lokale Demo-Starts mit `SEED_DEMO=true docker compose up` aktivieren.
+      SEED_DEMO: "${SEED_DEMO:-false}"
       TZ: Europe/Berlin
     depends_on:
       mongo:

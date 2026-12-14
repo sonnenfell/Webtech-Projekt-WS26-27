@@ -36,6 +36,10 @@ export type MitgliedEntfernenErgebnis =
   | 'letztes_mitglied'
   | 'letzter_admin';
 
+export type EintragErsetzenErgebnis = 'ok' | 'nicht_gefunden' | 'konflikt';
+
+export type BildErstellenErgebnis = 'ok' | 'limit_gesamt' | 'limit_unverknuepft';
+
 export interface BildBestand {
   gesamt: number;
   unverknuepft: number;
@@ -75,7 +79,11 @@ export interface PflegeStore {
   ): Promise<BeitrittErgebnis>;
 
   fuegeEintragHinzu(listeId: string, eintrag: PflegeEintrag): Promise<boolean>;
-  ersetzeEintrag(listeId: string, eintrag: PflegeEintrag): Promise<boolean>;
+  ersetzeEintrag(
+    listeId: string,
+    eintrag: PflegeEintrag,
+    erwartetesFoto?: string | null,
+  ): Promise<EintragErsetzenErgebnis>;
   loescheEintragAusListe(listeId: string, eintragId: string): Promise<PflegeEintrag | null>;
 
   fuegeCodeHinzu(listeId: string, code: Zugangscode): Promise<boolean>;
@@ -89,6 +97,12 @@ export interface PflegeStore {
   entferneMitgliedAusListe(listeId: string, userId: string): Promise<MitgliedEntfernenErgebnis>;
 
   erstelleBild(bild: BildDokument): Promise<void>;
+  erstelleBildMitQuote(
+    bild: BildDokument,
+    maxGesamt: number,
+    maxUnverknuepft: number,
+    jetzt?: Date,
+  ): Promise<BildErstellenErgebnis>;
   findeBildNachId(id: string): Promise<BildDokument | null>;
   zaehleBilderFuerListe(listeId: string, jetzt?: Date): Promise<BildBestand>;
   bindeBildAnEintrag(

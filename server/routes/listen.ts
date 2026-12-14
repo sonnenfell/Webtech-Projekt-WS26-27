@@ -329,23 +329,6 @@ export function erstelleListenRouter(
         }
 
         const jetzt = new Date();
-        await store.bereinigeAbgelaufeneBilder(jetzt);
-        const bestand = await store.zaehleBilderFuerListe(zugriff.liste.id, jetzt);
-        if (bestand.gesamt >= MAX_BILDER_PRO_LISTE) {
-          res.status(409).json({
-            error:
-              'Das Speicherlimit für Fotos in dieser Liste ist erreicht. Bitte lösche zuerst nicht mehr benötigte Bilder.',
-          });
-          return;
-        }
-        if (bestand.unverknuepft >= MAX_UNVERKNUEPFTE_BILDER_PRO_LISTE) {
-          res.status(429).json({
-            error:
-              'Zu viele unverknüpfte Bild-Uploads für diese Liste. Bitte speichere zuerst einen Eintrag oder warte einen Moment.',
-          });
-          return;
-        }
-
         const bildId = `bild-${randomUUID()}`;
         const bildDokument: BildDokument = {
           id: bildId,
@@ -357,7 +340,27 @@ export function erstelleListenRouter(
           laeuftAbAm: new Date(jetzt.getTime() + BILD_UPLOAD_TTL_MS),
         };
 
-        await store.erstelleBild(bildDokument);
+        const ergebnis = await store.erstelleBildMitQuote(
+          bildDokument,
+          MAX_BILDER_PRO_LISTE,
+          MAX_UNVERKNUEPFTE_BILDER_PRO_LISTE,
+          jetzt,
+        );
+        if (ergebnis === 'limit_gesamt') {
+          res.status(409).json({
+            error:
+              'Das Speicherlimit für Fotos in dieser Liste ist erreicht. Bitte lösche zuerst nicht mehr benötigte Bilder.',
+          });
+          return;
+        }
+        if (ergebnis === 'limit_unverknuepft') {
+          res.status(429).json({
+            error:
+              'Zu viele unverknüpfte Bild-Uploads für diese Liste. Bitte speichere zuerst einen Eintrag oder warte einen Moment.',
+          });
+          return;
+        }
+
         const url = `/api/bilder/${encodeURIComponent(bildId)}`;
         res.location(url);
         res.status(201).json({ id: bildId, url });
@@ -508,10 +511,26 @@ export function erstelleListenRouter(
         aktualisiert.abgedecktBis = input.abgedecktBis;
       }
 
-      const ersetzt = await store.ersetzeEintrag(liste.id, aktualisiert);
-      if (!ersetzt) {
+      let ersetzt: 'ok' | 'nicht_gefunden' | 'konflikt';
+      try {
+        ersetzt = await store.ersetzeEintrag(liste.id, aktualisiert, bisher.foto ?? null);
+      } catch (fehler) {
         if (bildBindung.bildId && bildBindung.bildId !== alteBildId) {
           await store.loescheBildFuerEintrag(liste.id, bildBindung.bildId, bisher.id);
+        }
+        throw fehler;
+      }
+
+      if (ersetzt !== 'ok') {
+        if (bildBindung.bildId && bildBindung.bildId !== alteBildId) {
+          await store.loescheBildFuerEintrag(liste.id, bildBindung.bildId, bisher.id);
+        }
+        if (ersetzt === 'konflikt') {
+          res.status(409).json({
+            error:
+              'Das Foto dieses Pflegeeintrags wurde parallel geändert. Bitte lade die Liste neu und versuche es erneut.',
+          });
+          return;
         }
         res.status(404).json({ error: 'Pflegeeintrag wurde nicht gefunden.' });
         return;
@@ -547,8 +566,15 @@ export function erstelleListenRouter(
       }
 
       const aktualisiert = markiereEintragErledigt(bisher, benutzer.name, new Date());
-      const ersetzt = await store.ersetzeEintrag(liste.id, aktualisiert);
-      if (!ersetzt) {
+      const ersetzt = await store.ersetzeEintrag(liste.id, aktualisiert, bisher.foto ?? null);
+      if (ersetzt === 'konflikt') {
+        res.status(409).json({
+          error:
+            'Das Foto dieses Pflegeeintrags wurde parallel geändert. Bitte lade die Liste neu und versuche es erneut.',
+        });
+        return;
+      }
+      if (ersetzt !== 'ok') {
         res.status(404).json({ error: 'Pflegeeintrag wurde nicht gefunden.' });
         return;
       }

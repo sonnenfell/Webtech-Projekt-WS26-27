@@ -3,6 +3,8 @@ import { baueListenAntwort } from '../../server/store.ts';
 import type {
   BeitrittErgebnis,
   BildBestand,
+  BildErstellenErgebnis,
+  EintragErsetzenErgebnis,
   ListeUpdateFelder,
   MitgliedEntfernenErgebnis,
   PflegeStore,
@@ -22,6 +24,7 @@ import type {
   SitzungDokument,
   Zugangscode,
 } from '../../server/types.ts';
+import { extrahiereBildId } from '../../server/validation.ts';
 
 function kloneListe(liste: PflegeListeDokument): PflegeListeDokument {
   return structuredClone(liste);
@@ -202,13 +205,23 @@ export class InMemoryPflegeStore implements PflegeStore {
     return true;
   }
 
-  async ersetzeEintrag(listeId: string, eintrag: PflegeEintrag): Promise<boolean> {
+  async ersetzeEintrag(
+    listeId: string,
+    eintrag: PflegeEintrag,
+    erwartetesFoto?: string | null,
+  ): Promise<EintragErsetzenErgebnis> {
     const liste = this.listen.get(listeId);
-    if (!liste) return false;
+    if (!liste) return 'nicht_gefunden';
     const index = liste.eintraege.findIndex((e) => e.id === eintrag.id);
-    if (index === -1) return false;
+    if (index === -1) return 'nicht_gefunden';
+    if (erwartetesFoto !== undefined) {
+      const aktuellesFoto = liste.eintraege[index].foto ?? null;
+      if (aktuellesFoto !== erwartetesFoto) {
+        return 'konflikt';
+      }
+    }
     liste.eintraege[index] = structuredClone(eintrag);
-    return true;
+    return 'ok';
   }
 
   async loescheEintragAusListe(listeId: string, eintragId: string): Promise<PflegeEintrag | null> {
@@ -277,6 +290,32 @@ export class InMemoryPflegeStore implements PflegeStore {
 
   async erstelleBild(bild: BildDokument): Promise<void> {
     this.bilder.set(bild.id, kloneBild(bild));
+  }
+
+  async erstelleBildMitQuote(
+    bild: BildDokument,
+    maxGesamt: number,
+    maxUnverknuepft: number,
+    jetzt: Date = new Date(),
+  ): Promise<BildErstellenErgebnis> {
+    const jetztMs = jetzt.getTime();
+    let gesamt = 0;
+    let unverknuepft = 0;
+    for (const [id, eintrag] of this.bilder.entries()) {
+      if (eintrag.listeId !== bild.listeId) continue;
+      if (eintrag.laeuftAbAm && eintrag.laeuftAbAm.getTime() <= jetztMs) {
+        this.bilder.delete(id);
+        continue;
+      }
+      gesamt += 1;
+      if (eintrag.eintragId === undefined) {
+        unverknuepft += 1;
+      }
+    }
+    if (gesamt >= maxGesamt) return 'limit_gesamt';
+    if (unverknuepft >= maxUnverknuepft) return 'limit_unverknuepft';
+    this.bilder.set(bild.id, kloneBild(bild));
+    return 'ok';
   }
 
   async findeBildNachId(id: string): Promise<BildDokument | null> {
@@ -361,8 +400,17 @@ export class InMemoryPflegeStore implements PflegeStore {
 
   async bereinigeVerwaisteBilder(jetzt: Date = new Date()): Promise<number> {
     let anzahl = await this.bereinigeAbgelaufeneBilder(jetzt);
+    const referenzierteBildIds = new Set<string>();
+    for (const liste of this.listen.values()) {
+      for (const eintrag of liste.eintraege) {
+        const bildId = extrahiereBildId(eintrag.foto);
+        if (bildId) referenzierteBildIds.add(bildId);
+      }
+    }
     for (const [id, bild] of this.bilder.entries()) {
-      if (!this.listen.has(bild.listeId)) {
+      const listeFehlt = !this.listen.has(bild.listeId);
+      const unreferenziertGebunden = bild.eintragId !== undefined && !referenzierteBildIds.has(id);
+      if (listeFehlt || unreferenziertGebunden) {
         this.bilder.delete(id);
         anzahl += 1;
       }

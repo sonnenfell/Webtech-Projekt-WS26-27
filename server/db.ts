@@ -5,6 +5,8 @@ import { baueListenAntwort } from './store.ts';
 import type {
   BeitrittErgebnis,
   BildBestand,
+  BildErstellenErgebnis,
+  EintragErsetzenErgebnis,
   ListeUpdateFelder,
   MitgliedEntfernenErgebnis,
   PflegeStore,
@@ -24,6 +26,7 @@ import type {
   SitzungDokument,
   Zugangscode,
 } from './types.ts';
+import { extrahiereBildId } from './validation.ts';
 
 function escapeRegex(wert: string): string {
   return wert.replace(/[.*+?^${}()|[\]\\]/g, '\\$&');
@@ -47,6 +50,8 @@ interface MongoBildDokument {
   erstelltAm: string;
   eintragId?: string;
   laeuftAbAm?: Date;
+  gesamtSlot?: number;
+  unverknuepftSlot?: number;
 }
 
 export interface MongoVerbindungOptionen {
@@ -88,7 +93,7 @@ export class MongoPflegeStore implements PflegeStore {
     return store;
   }
 
-  /** Legt eindeutige Indizes, Referenz-Indizes und TTL-Indizes (Sitzungen, Bilder, Rate-Limits) an. */
+  /** Legt eindeutige Indizes, Referenz-Indizes, Slot-Quoten-Indizes und TTL-Indizes an. */
   async erstelleIndizes(): Promise<void> {
     await Promise.all([
       this.benutzerCol.createIndex({ id: 1 }, { unique: true }),
@@ -101,6 +106,14 @@ export class MongoPflegeStore implements PflegeStore {
       this.bilderCol.createIndex({ id: 1 }, { unique: true }),
       this.bilderCol.createIndex({ listeId: 1 }),
       this.bilderCol.createIndex({ laeuftAbAm: 1 }, { expireAfterSeconds: 0 }),
+      this.bilderCol.createIndex(
+        { listeId: 1, gesamtSlot: 1 },
+        { unique: true, partialFilterExpression: { gesamtSlot: { $type: 'number' } } },
+      ),
+      this.bilderCol.createIndex(
+        { listeId: 1, unverknuepftSlot: 1 },
+        { unique: true, partialFilterExpression: { unverknuepftSlot: { $type: 'number' } } },
+      ),
       this.rateLimitsCol.createIndex({ schluessel: 1 }, { unique: true }),
       this.rateLimitsCol.createIndex({ laeuftAbAm: 1 }, { expireAfterSeconds: 0 }),
     ]);
@@ -344,12 +357,40 @@ export class MongoPflegeStore implements PflegeStore {
     return res.matchedCount === 1;
   }
 
-  async ersetzeEintrag(listeId: string, eintrag: PflegeEintrag): Promise<boolean> {
+  async ersetzeEintrag(
+    listeId: string,
+    eintrag: PflegeEintrag,
+    erwartetesFoto?: string | null,
+  ): Promise<EintragErsetzenErgebnis> {
+    if (erwartetesFoto === undefined) {
+      const res = await this.listenCol.updateOne(
+        { id: listeId, 'eintraege.id': eintrag.id },
+        { $set: { 'eintraege.$': eintrag } },
+      );
+      return res.matchedCount === 1 ? 'ok' : 'nicht_gefunden';
+    }
+
+    // Atomare Bedingung auf das erwartete aktuelle Foto: verhindert, dass parallele PUT-Anfragen
+    // gegenseitig gerade zugewiesene Bilder überschreiben oder löschen.
+    const eintragFilter: Filter<PflegeEintrag> =
+      erwartetesFoto === null
+        ? { id: eintrag.id, foto: { $exists: false } }
+        : { id: eintrag.id, foto: erwartetesFoto };
+
     const res = await this.listenCol.updateOne(
-      { id: listeId, 'eintraege.id': eintrag.id },
+      { id: listeId, eintraege: { $elemMatch: eintragFilter } },
       { $set: { 'eintraege.$': eintrag } },
     );
-    return res.matchedCount === 1;
+    if (res.matchedCount === 1) {
+      return 'ok';
+    }
+
+    const existiert =
+      (await this.listenCol.countDocuments(
+        { id: listeId, 'eintraege.id': eintrag.id },
+        { limit: 1 },
+      )) > 0;
+    return existiert ? 'konflikt' : 'nicht_gefunden';
   }
 
   async loescheEintragAusListe(listeId: string, eintragId: string): Promise<PflegeEintrag | null> {
@@ -466,6 +507,103 @@ export class MongoPflegeStore implements PflegeStore {
     await this.bilderCol.insertOne(doc);
   }
 
+  /**
+   * Legt ein neues Bild nur an, wenn die Listen-Quoten (gesamt & unverknüpft) eingehalten werden.
+   * Die Eindeutigkeit der belegten Slots (0..max-1) wird über Unique-Partial-Indizes in MongoDB
+   * atomar erzwungen, sodass parallele Uploads das Limit auch über mehrere Replikas nicht überschreiten.
+   */
+  async erstelleBildMitQuote(
+    bild: BildDokument,
+    maxGesamt: number,
+    maxUnverknuepft: number,
+    jetzt: Date = new Date(),
+  ): Promise<BildErstellenErgebnis> {
+    await this.bilderCol.deleteMany({ listeId: bild.listeId, laeuftAbAm: { $lte: jetzt } });
+
+    const maxVersuche = Math.max(maxGesamt, maxUnverknuepft) + 8;
+    for (let versuch = 0; versuch < maxVersuche; versuch += 1) {
+      const belegte = await this.bilderCol
+        .find(
+          {
+            listeId: bild.listeId,
+            $or: [{ laeuftAbAm: { $exists: false } }, { laeuftAbAm: { $gt: jetzt } }],
+          },
+          { projection: { _id: 0, eintragId: 1, gesamtSlot: 1, unverknuepftSlot: 1 } },
+        )
+        .toArray();
+
+      if (belegte.length >= maxGesamt) {
+        return 'limit_gesamt';
+      }
+      const unverknuepftAnzahl = belegte.filter((d) => d.eintragId === undefined).length;
+      if (unverknuepftAnzahl >= maxUnverknuepft) {
+        return 'limit_unverknuepft';
+      }
+
+      const belegteGesamtSlots = new Set<number>();
+      const belegteUnverknuepftSlots = new Set<number>();
+      for (const d of belegte) {
+        if (typeof d.gesamtSlot === 'number') belegteGesamtSlots.add(d.gesamtSlot);
+        if (typeof d.unverknuepftSlot === 'number') {
+          belegteUnverknuepftSlots.add(d.unverknuepftSlot);
+        }
+      }
+
+      const freieGesamtSlots: number[] = [];
+      for (let slot = 0; slot < maxGesamt; slot += 1) {
+        if (!belegteGesamtSlots.has(slot)) freieGesamtSlots.push(slot);
+      }
+      if (freieGesamtSlots.length === 0) {
+        return 'limit_gesamt';
+      }
+
+      const freieUnverknuepftSlots: number[] = [];
+      for (let slot = 0; slot < maxUnverknuepft; slot += 1) {
+        if (!belegteUnverknuepftSlots.has(slot)) freieUnverknuepftSlots.push(slot);
+      }
+      if (freieUnverknuepftSlots.length === 0) {
+        return 'limit_unverknuepft';
+      }
+
+      // Beim ersten Versuch den niedrigsten freien Slot wählen, bei parallelen Kollisionen streuen.
+      const gesamtSlot =
+        versuch === 0
+          ? freieGesamtSlots[0]
+          : freieGesamtSlots[Math.floor(Math.random() * freieGesamtSlots.length)];
+      const unverknuepftSlot =
+        versuch === 0
+          ? freieUnverknuepftSlots[0]
+          : freieUnverknuepftSlots[Math.floor(Math.random() * freieUnverknuepftSlots.length)];
+
+      const doc: MongoBildDokument = {
+        id: bild.id,
+        listeId: bild.listeId,
+        contentType: bild.contentType,
+        daten: new Binary(bild.daten),
+        erstelltVonUserId: bild.erstelltVonUserId,
+        erstelltAm: bild.erstelltAm,
+        gesamtSlot,
+        unverknuepftSlot,
+      };
+      if (bild.laeuftAbAm !== undefined) {
+        doc.laeuftAbAm = bild.laeuftAbAm;
+      }
+
+      try {
+        await this.bilderCol.insertOne(doc);
+        return 'ok';
+      } catch (fehler) {
+        if (istDuplicateKeyFehler(fehler)) {
+          continue;
+        }
+        throw fehler;
+      }
+    }
+
+    const bestand = await this.zaehleBilderFuerListe(bild.listeId, jetzt);
+    return bestand.gesamt >= maxGesamt ? 'limit_gesamt' : 'limit_unverknuepft';
+  }
+
   async findeBildNachId(id: string): Promise<BildDokument | null> {
     const doc = await this.bilderCol.findOne({ id }, { projection: { _id: 0 } });
     if (!doc) return null;
@@ -527,7 +665,7 @@ export class MongoPflegeStore implements PflegeStore {
       },
       {
         $set: { eintragId },
-        $unset: { laeuftAbAm: '' },
+        $unset: { laeuftAbAm: '', unverknuepftSlot: '' },
       },
     );
     // matchedCount statt modifiedCount prüfen, damit ein erneutes Speichern desselben Eintrags
@@ -561,10 +699,35 @@ export class MongoPflegeStore implements PflegeStore {
 
   async bereinigeVerwaisteBilder(jetzt: Date = new Date()): Promise<number> {
     const abgelaufen = await this.bereinigeAbgelaufeneBilder(jetzt);
-    const aktiveListenIds = await this.listenCol.distinct('id');
-    const verwaist = await this.bilderCol.deleteMany(
-      aktiveListenIds.length > 0 ? { listeId: { $nin: aktiveListenIds } } : {},
-    );
+    const listen = await this.listenCol
+      .find({}, { projection: { _id: 0, id: 1, 'eintraege.foto': 1 } })
+      .toArray();
+    const aktiveListenIds = listen.map((l) => l.id);
+    const referenzierteBildIds: string[] = [];
+    for (const liste of listen) {
+      for (const eintrag of liste.eintraege) {
+        const bildId = extrahiereBildId(eintrag.foto);
+        if (bildId) {
+          referenzierteBildIds.push(bildId);
+        }
+      }
+    }
+
+    const verwaistFilter: Filter<MongoBildDokument> =
+      aktiveListenIds.length === 0
+        ? {}
+        : {
+            $or: [
+              { listeId: { $nin: aktiveListenIds } },
+              {
+                eintragId: { $exists: true },
+                ...(referenzierteBildIds.length > 0
+                  ? { id: { $nin: referenzierteBildIds } }
+                  : {}),
+              },
+            ],
+          };
+    const verwaist = await this.bilderCol.deleteMany(verwaistFilter);
     return abgelaufen + verwaist.deletedCount;
   }
 
