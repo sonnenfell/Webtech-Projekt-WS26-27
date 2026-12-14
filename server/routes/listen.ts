@@ -1,26 +1,48 @@
 import { randomUUID } from 'node:crypto';
-import { Router } from 'express';
-import type { Response } from 'express';
+import express, { Router } from 'express';
+import type { RequestHandler, Response } from 'express';
+import { generiereZugangscode, normalisiereCodeEingabe } from '../../shared/codes.ts';
+import { markiereEintragErledigt } from '../../shared/intervall.ts';
 import { erstelleAnmeldungPruefen, holeAngemeldetenBenutzer } from '../auth.ts';
-import { generiereZugangscode, istCodeGueltig, normalisiereCodeEingabe } from '../codes.ts';
-import { markiereEintragErledigt } from '../intervall.ts';
+import { erstelleRateLimiter } from '../rateLimit.ts';
+import type { RateLimitOptionen } from '../rateLimit.ts';
 import type { PflegeStore } from '../store.ts';
 import type {
   BenutzerOeffentlich,
+  BildContentType,
+  BildDokument,
   ListenMitgliedDokument,
   PflegeEintrag,
   PflegeListeDokument,
   Zugangscode,
 } from '../types.ts';
 import {
+  ERLAUBTE_BILD_TYPEN,
+  extrahiereBildId,
+  MAX_BILD_BYTES,
   validiereBeitrittCode,
+  validiereBildBytes,
   validiereEintragInput,
   validiereIdParameter,
   validiereListeUpdate,
+  validiereMitgliedRolleUpdate,
   validiereNeueListe,
 } from '../validation.ts';
 
-function findeMitglied(liste: PflegeListeDokument, userId: string): ListenMitgliedDokument | undefined {
+export interface ListenRouterOptionen {
+  rateLimit?: RateLimitOptionen | false;
+}
+
+const STANDARD_BEITRITT_LIMIT: RateLimitOptionen = {
+  fensterMs: 15 * 60 * 1000,
+  maxAnfragen: 20,
+  fehlermeldung: 'Zu viele Beitrittsversuche. Bitte warte einen Moment.',
+};
+
+function findeMitglied(
+  liste: PflegeListeDokument,
+  userId: string,
+): ListenMitgliedDokument | undefined {
   return liste.mitglieder.find((m) => m.userId === userId);
 }
 
@@ -71,12 +93,61 @@ async function ladeListeMitZugriff(
   return { liste, benutzer, mitglied };
 }
 
-/** Erstellt den Router für geschützte Listen-, Eintrags-, Code- und Mitglieder-Endpunkte unter /api/listen. */
-export function erstelleListenRouter(store: PflegeStore): Router {
+/** Stellt sicher, dass eine referenzierte `/api/bilder/...`-URL existiert und genau zu dieser Liste gehört. */
+async function pruefeBildZugehoerigkeit(
+  store: PflegeStore,
+  listeId: string,
+  foto: string | null | undefined,
+  res: Response,
+): Promise<boolean> {
+  if (typeof foto !== 'string') return true;
+  const bildId = extrahiereBildId(foto);
+  if (!bildId) return true;
+
+  const bild = await store.findeBildNachId(bildId);
+  if (!bild || bild.listeId !== listeId) {
+    res.status(400).json({
+      error: 'Das angegebene Bild existiert nicht oder gehört zu einer anderen Liste.',
+    });
+    return false;
+  }
+  return true;
+}
+
+/** Entfernt ein nicht mehr referenziertes Bild aus der `bilder`-Collection. */
+async function verwaistesBildBereinigen(
+  store: PflegeStore,
+  listeId: string,
+  altesFoto: string | undefined,
+): Promise<void> {
+  const bildId = extrahiereBildId(altesFoto);
+  if (!bildId) return;
+
+  const aktuelleListe = await store.findeListeDokumentNachId(listeId);
+  const nochReferenziert =
+    aktuelleListe?.eintraege.some((e) => extrahiereBildId(e.foto) === bildId) ?? false;
+  if (!nochReferenziert) {
+    await store.loescheBild(bildId);
+  }
+}
+
+/** Erstellt den Router für geschützte Listen-, Eintrags-, Code-, Mitglieder- und Bild-Upload-Endpunkte unter /api/listen. */
+export function erstelleListenRouter(
+  store: PflegeStore,
+  optionen: ListenRouterOptionen = {},
+): Router {
   const router = Router();
   const anmeldungPruefen = erstelleAnmeldungPruefen(store);
+  const beitrittLimitMiddleware: RequestHandler =
+    optionen.rateLimit === false
+      ? (_req, _res, next) => next()
+      : erstelleRateLimiter(optionen.rateLimit ?? STANDARD_BEITRITT_LIMIT);
 
   router.use(anmeldungPruefen);
+  router.use((_req, res, next) => {
+    res.setHeader('Cache-Control', 'no-store');
+    next();
+  });
 
   // GET /api/listen
   router.get('/', async (req, res, next) => {
@@ -121,14 +192,15 @@ export function erstelleListenRouter(store: PflegeStore): Router {
 
       await store.erstelleListe(neueListe);
       const antwort = await store.reichereListeAn(neueListe, benutzer.id);
+      res.location(`/api/listen/${encodeURIComponent(neueListe.id)}`);
       res.status(201).json(antwort);
     } catch (fehler) {
       next(fehler);
     }
   });
 
-  // POST /api/listen/beitreten (bewusst VOR /:listeId registriert)
-  router.post('/beitreten', async (req, res, next) => {
+  // POST /api/listen/beitreten (bewusst VOR /:listeId registriert; atomarer Einmalcode-Verbrauch)
+  router.post('/beitreten', beitrittLimitMiddleware, async (req, res, next) => {
     try {
       const geprueft = validiereBeitrittCode(req.body);
       if (!geprueft.ok) {
@@ -136,52 +208,32 @@ export function erstelleListenRouter(store: PflegeStore): Router {
         return;
       }
 
-      const normCode = normalisiereCodeEingabe(geprueft.wert);
-      const liste = await store.findeListeNachZugangscode(normCode);
-      if (!liste) {
-        res.status(404).json({ error: 'Zugangscode wurde nicht gefunden.' });
-        return;
-      }
-
-      const gefundenerCode = liste.zugangscodes.find(
-        (c) => normalisiereCodeEingabe(c.code) === normCode,
-      );
-      if (!gefundenerCode) {
-        res.status(404).json({ error: 'Zugangscode wurde nicht gefunden.' });
-        return;
-      }
-
+      const benutzer = holeAngemeldetenBenutzer(res);
       const jetzt = new Date();
-      if (!istCodeGueltig(gefundenerCode, liste.codeEinstellungen, jetzt)) {
+      const ergebnis = await store.treteListeMitCodeBei(
+        geprueft.wert,
+        {
+          userId: benutzer.id,
+          rolle: 'mitglied',
+          beigetretenAm: jetzt.toISOString(),
+        },
+        jetzt,
+      );
+
+      if (ergebnis.status === 'nicht_gefunden') {
+        res.status(404).json({ error: 'Zugangscode wurde nicht gefunden.' });
+        return;
+      }
+      if (ergebnis.status === 'abgelaufen') {
         res.status(400).json({ error: 'Dieser Zugangscode ist abgelaufen.' });
         return;
       }
-
-      const benutzer = holeAngemeldetenBenutzer(res);
-      if (findeMitglied(liste, benutzer.id)) {
+      if (ergebnis.status === 'bereits_mitglied') {
         res.status(409).json({ error: 'Du bist bereits Mitglied dieser Liste.' });
         return;
       }
 
-      const aktualisierteCodes = liste.codeEinstellungen.einmalig
-        ? liste.zugangscodes.filter((c) => c.id !== gefundenerCode.id)
-        : liste.zugangscodes;
-
-      const aktualisierteListe: PflegeListeDokument = {
-        ...liste,
-        mitglieder: [
-          ...liste.mitglieder,
-          {
-            userId: benutzer.id,
-            rolle: 'mitglied',
-            beigetretenAm: jetzt.toISOString(),
-          },
-        ],
-        zugangscodes: aktualisierteCodes,
-      };
-
-      await store.aktualisiereListe(aktualisierteListe);
-      const antwort = await store.reichereListeAn(aktualisierteListe, benutzer.id);
+      const antwort = await store.reichereListeAn(ergebnis.liste, benutzer.id);
       res.status(200).json(antwort);
     } catch (fehler) {
       next(fehler);
@@ -203,26 +255,104 @@ export function erstelleListenRouter(store: PflegeStore): Router {
       });
       if (!zugriff) return;
 
-      const { liste, benutzer } = zugriff;
-      const aktualisierteListe: PflegeListeDokument = {
-        ...liste,
-        name: bodyPruefung.wert.name ?? liste.name,
-        codeEinstellungen: bodyPruefung.wert.codeEinstellungen ?? liste.codeEinstellungen,
-      };
-
-      if (bodyPruefung.wert.beschreibung === null) {
-        delete aktualisierteListe.beschreibung;
-      } else if (bodyPruefung.wert.beschreibung !== undefined) {
-        aktualisierteListe.beschreibung = bodyPruefung.wert.beschreibung;
+      const aktualisierteListe = await store.aktualisiereListeFelder(
+        zugriff.liste.id,
+        bodyPruefung.wert,
+      );
+      if (!aktualisierteListe) {
+        res.status(404).json({ error: 'Liste wurde nicht gefunden.' });
+        return;
       }
 
-      await store.aktualisiereListe(aktualisierteListe);
-      const antwort = await store.reichereListeAn(aktualisierteListe, benutzer.id);
+      const antwort = await store.reichereListeAn(aktualisierteListe, zugriff.benutzer.id);
       res.status(200).json(antwort);
     } catch (fehler) {
       next(fehler);
     }
   });
+
+  // DELETE /api/listen/:listeId (nur Admin – löscht Liste samt zugehöriger Bilder)
+  router.delete('/:listeId', async (req, res, next) => {
+    try {
+      const zugriff = await ladeListeMitZugriff(store, req.params.listeId, res, {
+        nurAdmin: true,
+        adminFehler: 'Nur Verwalter dürfen eine Liste löschen.',
+      });
+      if (!zugriff) return;
+
+      const geloescht = await store.loescheListe(zugriff.liste.id);
+      if (!geloescht) {
+        res.status(404).json({ error: 'Liste wurde nicht gefunden.' });
+        return;
+      }
+
+      res.status(204).send();
+    } catch (fehler) {
+      next(fehler);
+    }
+  });
+
+  // POST /api/listen/:listeId/bilder (alle Listenmitglieder – binärer Foto-Upload in Collection "bilder")
+  const bildUploadVorpruefen: RequestHandler = async (req, res, next) => {
+    try {
+      const rohTyp = (req.headers['content-type'] ?? '').split(';')[0]?.trim().toLowerCase();
+      if (!ERLAUBTE_BILD_TYPEN.has(rohTyp as BildContentType)) {
+        res.status(415).json({
+          error: 'Nicht unterstütztes Bildformat. Erlaubt sind image/jpeg, image/png und image/webp.',
+        });
+        return;
+      }
+
+      const zugriff = await ladeListeMitZugriff(store, req.params.listeId, res);
+      if (!zugriff) return;
+
+      res.locals.bildContentType = rohTyp as BildContentType;
+      res.locals.listeZugriff = zugriff;
+      next();
+    } catch (fehler) {
+      next(fehler);
+    }
+  };
+
+  router.post(
+    '/:listeId/bilder',
+    bildUploadVorpruefen,
+    express.raw({ type: ['image/jpeg', 'image/png', 'image/webp'], limit: MAX_BILD_BYTES }),
+    async (req, res, next) => {
+      try {
+        const zugriff = res.locals.listeZugriff as ListeMitZugriff;
+        const contentType = res.locals.bildContentType as BildContentType;
+
+        if (!Buffer.isBuffer(req.body) || req.body.length === 0) {
+          res.status(400).json({ error: 'Es wurden keine gültigen Bilddaten empfangen.' });
+          return;
+        }
+        if (!validiereBildBytes(contentType, req.body)) {
+          res.status(400).json({
+            error: 'Die Datei entspricht keinem gültigen JPEG-, PNG- oder WebP-Bild.',
+          });
+          return;
+        }
+
+        const bildId = `bild-${randomUUID()}`;
+        const bildDokument: BildDokument = {
+          id: bildId,
+          listeId: zugriff.liste.id,
+          contentType,
+          daten: req.body,
+          erstelltVonUserId: zugriff.benutzer.id,
+          erstelltAm: new Date().toISOString(),
+        };
+
+        await store.erstelleBild(bildDokument);
+        const url = `/api/bilder/${encodeURIComponent(bildId)}`;
+        res.location(url);
+        res.status(201).json({ id: bildId, url });
+      } catch (fehler) {
+        next(fehler);
+      }
+    },
+  );
 
   // POST /api/listen/:listeId/eintraege (alle Listenmitglieder)
   router.post('/:listeId/eintraege', async (req, res, next) => {
@@ -238,6 +368,10 @@ export function erstelleListenRouter(store: PflegeStore): Router {
 
       const { liste, benutzer } = zugriff;
       const input = bodyPruefung.wert;
+      if (!(await pruefeBildZugehoerigkeit(store, liste.id, input.foto, res))) {
+        return;
+      }
+
       const neuerEintrag: PflegeEintrag = {
         id: `eintrag-${randomUUID()}`,
         name: input.name,
@@ -255,12 +389,15 @@ export function erstelleListenRouter(store: PflegeStore): Router {
         neuerEintrag.abgedecktBis = input.abgedecktBis;
       }
 
-      const aktualisierteListe: PflegeListeDokument = {
-        ...liste,
-        eintraege: [neuerEintrag, ...liste.eintraege],
-      };
+      const hinzugefuegt = await store.fuegeEintragHinzu(liste.id, neuerEintrag);
+      if (!hinzugefuegt) {
+        res.status(404).json({ error: 'Liste wurde nicht gefunden.' });
+        return;
+      }
 
-      await store.aktualisiereListe(aktualisierteListe);
+      res.location(
+        `/api/listen/${encodeURIComponent(liste.id)}/eintraege/${encodeURIComponent(neuerEintrag.id)}`,
+      );
       res.status(201).json(neuerEintrag);
     } catch (fehler) {
       next(fehler);
@@ -291,7 +428,7 @@ export function erstelleListenRouter(store: PflegeStore): Router {
     }
   });
 
-  // PUT /api/listen/:listeId/eintraege/:eintragId (alle Listenmitglieder)
+  // PUT /api/listen/:listeId/eintraege/:eintragId (vollständige Ersetzung; fehlendes foto/abgedecktBis entfernt Feld)
   router.put('/:listeId/eintraege/:eintragId', async (req, res, next) => {
     try {
       const eintragIdPruefung = validiereIdParameter(req.params.eintragId, 'Eintrags-ID');
@@ -317,6 +454,10 @@ export function erstelleListenRouter(store: PflegeStore): Router {
       }
 
       const input = bodyPruefung.wert;
+      if (!(await pruefeBildZugehoerigkeit(store, liste.id, input.foto, res))) {
+        return;
+      }
+
       const aktualisiert: PflegeEintrag = {
         id: bisher.id,
         name: input.name,
@@ -328,33 +469,23 @@ export function erstelleListenRouter(store: PflegeStore): Router {
         zuletztErledigtVon: input.zuletztErledigtVon ?? bisher.zuletztErledigtVon,
       };
 
-      if (input.foto === null) {
-        delete aktualisiert.foto;
-      } else if (typeof input.foto === 'string') {
+      if (typeof input.foto === 'string') {
         aktualisiert.foto = input.foto;
-      } else if (input.foto === undefined && bisher.foto) {
-        aktualisiert.foto = bisher.foto;
       }
-
-      // Ein explizites abgedecktBis überschreibt den Wert; bei normalem Bearbeiten ohne
-      // geänderten Erledigt-Zeitstempel bleibt eine bestehende Vorab-Abdeckung erhalten.
       if (typeof input.abgedecktBis === 'string') {
         aktualisiert.abgedecktBis = input.abgedecktBis;
-      } else if (
-        input.abgedecktBis === undefined &&
-        (input.zuletztErledigtAm === undefined ||
-          input.zuletztErledigtAm === bisher.zuletztErledigtAm) &&
-        bisher.abgedecktBis
-      ) {
-        aktualisiert.abgedecktBis = bisher.abgedecktBis;
       }
 
-      const aktualisierteListe: PflegeListeDokument = {
-        ...liste,
-        eintraege: liste.eintraege.map((e) => (e.id === bisher.id ? aktualisiert : e)),
-      };
+      const ersetzt = await store.ersetzeEintrag(liste.id, aktualisiert);
+      if (!ersetzt) {
+        res.status(404).json({ error: 'Pflegeeintrag wurde nicht gefunden.' });
+        return;
+      }
 
-      await store.aktualisiereListe(aktualisierteListe);
+      if (bisher.foto && bisher.foto !== aktualisiert.foto) {
+        await verwaistesBildBereinigen(store, liste.id, bisher.foto);
+      }
+
       res.status(200).json(aktualisiert);
     } catch (fehler) {
       next(fehler);
@@ -381,12 +512,12 @@ export function erstelleListenRouter(store: PflegeStore): Router {
       }
 
       const aktualisiert = markiereEintragErledigt(bisher, benutzer.name, new Date());
-      const aktualisierteListe: PflegeListeDokument = {
-        ...liste,
-        eintraege: liste.eintraege.map((e) => (e.id === bisher.id ? aktualisiert : e)),
-      };
+      const ersetzt = await store.ersetzeEintrag(liste.id, aktualisiert);
+      if (!ersetzt) {
+        res.status(404).json({ error: 'Pflegeeintrag wurde nicht gefunden.' });
+        return;
+      }
 
-      await store.aktualisiereListe(aktualisierteListe);
       res.status(200).json(aktualisiert);
     } catch (fehler) {
       next(fehler);
@@ -405,19 +536,19 @@ export function erstelleListenRouter(store: PflegeStore): Router {
       const zugriff = await ladeListeMitZugriff(store, req.params.listeId, res);
       if (!zugriff) return;
 
-      const { liste } = zugriff;
-      const existiert = liste.eintraege.some((e) => e.id === eintragIdPruefung.wert);
-      if (!existiert) {
+      const entfernt = await store.loescheEintragAusListe(
+        zugriff.liste.id,
+        eintragIdPruefung.wert,
+      );
+      if (!entfernt) {
         res.status(404).json({ error: 'Pflegeeintrag wurde nicht gefunden.' });
         return;
       }
 
-      const aktualisierteListe: PflegeListeDokument = {
-        ...liste,
-        eintraege: liste.eintraege.filter((e) => e.id !== eintragIdPruefung.wert),
-      };
+      if (entfernt.foto) {
+        await verwaistesBildBereinigen(store, zugriff.liste.id, entfernt.foto);
+      }
 
-      await store.aktualisiereListe(aktualisierteListe);
       res.status(204).send();
     } catch (fehler) {
       next(fehler);
@@ -447,12 +578,15 @@ export function erstelleListenRouter(store: PflegeStore): Router {
         erstelltVonName: benutzer.name,
       };
 
-      const aktualisierteListe: PflegeListeDokument = {
-        ...liste,
-        zugangscodes: [neuerCode, ...liste.zugangscodes],
-      };
+      const hinzugefuegt = await store.fuegeCodeHinzu(liste.id, neuerCode);
+      if (!hinzugefuegt) {
+        res.status(404).json({ error: 'Liste wurde nicht gefunden.' });
+        return;
+      }
 
-      await store.aktualisiereListe(aktualisierteListe);
+      res.location(
+        `/api/listen/${encodeURIComponent(liste.id)}/codes/${encodeURIComponent(neuerCode.id)}`,
+      );
       res.status(201).json(neuerCode);
     } catch (fehler) {
       next(fehler);
@@ -474,20 +608,57 @@ export function erstelleListenRouter(store: PflegeStore): Router {
       });
       if (!zugriff) return;
 
-      const { liste } = zugriff;
-      const existiert = liste.zugangscodes.some((c) => c.id === codeIdPruefung.wert);
-      if (!existiert) {
+      const geloescht = await store.loescheCodeAusListe(zugriff.liste.id, codeIdPruefung.wert);
+      if (!geloescht) {
         res.status(404).json({ error: 'Zugangscode wurde nicht gefunden.' });
         return;
       }
 
-      const aktualisierteListe: PflegeListeDokument = {
-        ...liste,
-        zugangscodes: liste.zugangscodes.filter((c) => c.id !== codeIdPruefung.wert),
-      };
-
-      await store.aktualisiereListe(aktualisierteListe);
       res.status(204).send();
+    } catch (fehler) {
+      next(fehler);
+    }
+  });
+
+  // PATCH /api/listen/:listeId/mitglieder/:userId (nur Admin – Rolle vergeben oder entziehen)
+  router.patch('/:listeId/mitglieder/:userId', async (req, res, next) => {
+    try {
+      const userIdPruefung = validiereIdParameter(req.params.userId, 'Benutzer-ID');
+      if (!userIdPruefung.ok) {
+        res.status(400).json({ error: userIdPruefung.fehler });
+        return;
+      }
+
+      const bodyPruefung = validiereMitgliedRolleUpdate(req.body);
+      if (!bodyPruefung.ok) {
+        res.status(400).json({ error: bodyPruefung.fehler });
+        return;
+      }
+
+      const zugriff = await ladeListeMitZugriff(store, req.params.listeId, res, {
+        nurAdmin: true,
+        adminFehler: 'Nur Verwalter dürfen Mitgliederrollen ändern.',
+      });
+      if (!zugriff) return;
+
+      const ergebnis = await store.aendereMitgliedRolle(
+        zugriff.liste.id,
+        userIdPruefung.wert,
+        bodyPruefung.wert,
+      );
+      if (ergebnis.status === 'nicht_gefunden') {
+        res.status(404).json({ error: 'Mitglied wurde in dieser Liste nicht gefunden.' });
+        return;
+      }
+      if (ergebnis.status === 'letzter_admin') {
+        res.status(400).json({
+          error: 'Mindestens eine Verwaltungsperson muss in der Liste verbleiben.',
+        });
+        return;
+      }
+
+      const antwort = await store.reichereListeAn(ergebnis.liste, zugriff.benutzer.id);
+      res.status(200).json(antwort);
     } catch (fehler) {
       next(fehler);
     }
@@ -512,33 +683,22 @@ export function erstelleListenRouter(store: PflegeStore): Router {
         return;
       }
 
-      const zielMitglied = findeMitglied(liste, zielUserId);
-      if (!zielMitglied) {
+      const ergebnis = await store.entferneMitgliedAusListe(liste.id, zielUserId);
+      if (ergebnis === 'nicht_gefunden') {
         res.status(404).json({ error: 'Mitglied wurde in dieser Liste nicht gefunden.' });
         return;
       }
-
-      // Schutzregeln gegen verwaiste Listen: Es muss immer mindestens ein Mitglied und mindestens
-      // ein Verwalter in der Liste verbleiben.
-      if (liste.mitglieder.length <= 1) {
+      if (ergebnis === 'letztes_mitglied') {
         res.status(400).json({ error: 'Das letzte Mitglied kann nicht aus der Liste entfernt werden.' });
         return;
       }
-
-      const anzahlAdmins = liste.mitglieder.filter((m) => m.rolle === 'admin').length;
-      if (zielMitglied.rolle === 'admin' && anzahlAdmins <= 1) {
+      if (ergebnis === 'letzter_admin') {
         res.status(400).json({
           error: 'Die einzige Verwaltungsperson kann nicht entfernt werden, solange weitere Mitglieder existieren.',
         });
         return;
       }
 
-      const aktualisierteListe: PflegeListeDokument = {
-        ...liste,
-        mitglieder: liste.mitglieder.filter((m) => m.userId !== zielUserId),
-      };
-
-      await store.aktualisiereListe(aktualisierteListe);
       res.status(204).send();
     } catch (fehler) {
       next(fehler);

@@ -1,6 +1,6 @@
 import { randomUUID } from 'node:crypto';
 import { Router } from 'express';
-import type { Response } from 'express';
+import type { Request, RequestHandler, Response } from 'express';
 import {
   clearSessionCookie,
   erstelleAnmeldungPruefen,
@@ -8,15 +8,30 @@ import {
   hashPasswort,
   holeAngemeldetenBenutzer,
   parseCookies,
+  parseCookieSecureModus,
   pruefePasswort,
   SESSION_COOKIE_NAME,
   SESSION_DAUER_MS,
   setSessionCookie,
   zuOeffentlichemBenutzer,
 } from '../auth.ts';
+import type { CookieSecureModus } from '../auth.ts';
+import { erstelleRateLimiter } from '../rateLimit.ts';
+import type { RateLimitOptionen } from '../rateLimit.ts';
 import type { PflegeStore } from '../store.ts';
 import type { BenutzerDokument } from '../types.ts';
 import { validiereLogin, validiereRegistrierung } from '../validation.ts';
+
+export interface AuthRouterOptionen {
+  cookieSecure?: CookieSecureModus;
+  rateLimit?: RateLimitOptionen | false;
+}
+
+const STANDARD_AUTH_LIMIT: RateLimitOptionen = {
+  fensterMs: 15 * 60 * 1000,
+  maxAnfragen: 20,
+  fehlermeldung: 'Zu viele Anmelde- oder Registrierungsversuche. Bitte warte einen Moment.',
+};
 
 // Fängt den MongoDB-Duplicate-Key-Fehler (Code 11000) ab, falls zwei parallele Registrierungen
 // zwischen Vorabprüfung und insertOne dieselbe E-Mail-Adresse verwenden.
@@ -32,8 +47,10 @@ function istDuplicateKeyFehler(fehler: unknown): boolean {
 /** Legt eine neue Sitzung im Store an und setzt das zugehörige HttpOnly-Cookie. */
 async function sitzungStarten(
   store: PflegeStore,
+  req: Request,
   res: Response,
   userId: string,
+  cookieSecure: CookieSecureModus,
   jetzt: Date = new Date(),
 ): Promise<void> {
   const token = erzeugeSessionToken();
@@ -43,16 +60,28 @@ async function sitzungStarten(
     erstelltAm: jetzt.toISOString(),
     laeuftAbAm: new Date(jetzt.getTime() + SESSION_DAUER_MS),
   });
-  setSessionCookie(res, token);
+  setSessionCookie(req, res, token, cookieSecure);
 }
 
 /** Erstellt den Router für Authentifizierungs-Endpunkte unter /api/auth. */
-export function erstelleAuthRouter(store: PflegeStore): Router {
+export function erstelleAuthRouter(store: PflegeStore, optionen: AuthRouterOptionen = {}): Router {
   const router = Router();
   const anmeldungPruefen = erstelleAnmeldungPruefen(store);
+  const cookieSecure =
+    optionen.cookieSecure ?? parseCookieSecureModus(process.env.COOKIE_SECURE);
+  const authLimitMiddleware: RequestHandler =
+    optionen.rateLimit === false
+      ? (_req, _res, next) => next()
+      : erstelleRateLimiter(optionen.rateLimit ?? STANDARD_AUTH_LIMIT);
+
+  // Private Auth-Antworten niemals im Browser- oder Proxy-Cache speichern
+  router.use((_req, res, next) => {
+    res.setHeader('Cache-Control', 'no-store');
+    next();
+  });
 
   // POST /api/auth/register – neues Konto anlegen und direkt anmelden
-  router.post('/register', async (req, res, next) => {
+  router.post('/register', authLimitMiddleware, async (req, res, next) => {
     try {
       const geprueft = validiereRegistrierung(req.body);
       if (!geprueft.ok) {
@@ -87,15 +116,16 @@ export function erstelleAuthRouter(store: PflegeStore): Router {
         throw fehler;
       }
 
-      await sitzungStarten(store, res, neuerBenutzer.id, jetzt);
+      await sitzungStarten(store, req, res, neuerBenutzer.id, cookieSecure, jetzt);
+      res.location('/api/auth/me');
       res.status(201).json({ benutzer: zuOeffentlichemBenutzer(neuerBenutzer) });
     } catch (fehler) {
       next(fehler);
     }
   });
 
-  // POST /api/auth/login – Anmeldung per E-Mail-Adresse oder Benutzername
-  router.post('/login', async (req, res, next) => {
+  // POST /api/auth/login – Anmeldung per E-Mail-Adresse oder eindeutigem Benutzernamen
+  router.post('/login', authLimitMiddleware, async (req, res, next) => {
     try {
       const geprueft = validiereLogin(req.body);
       if (!geprueft.ok) {
@@ -104,7 +134,19 @@ export function erstelleAuthRouter(store: PflegeStore): Router {
       }
 
       const { kennung, passwort } = geprueft.wert;
-      const benutzer = await store.findeBenutzerNachKennung(kennung);
+      let benutzer = await store.findeBenutzerNachEmail(kennung);
+      if (!benutzer) {
+        const namenTreffer = await store.findeBenutzerNachName(kennung);
+        if (namenTreffer.length > 1) {
+          res.status(409).json({
+            error:
+              'Dieser Benutzername ist mehrfach vergeben. Bitte melde dich mit deiner E-Mail-Adresse an.',
+          });
+          return;
+        }
+        benutzer = namenTreffer[0] ?? null;
+      }
+
       if (!benutzer) {
         res.status(401).json({ error: 'Ungültige Anmeldedaten.' });
         return;
@@ -116,7 +158,7 @@ export function erstelleAuthRouter(store: PflegeStore): Router {
         return;
       }
 
-      await sitzungStarten(store, res, benutzer.id);
+      await sitzungStarten(store, req, res, benutzer.id, cookieSecure);
       res.status(200).json({ benutzer: zuOeffentlichemBenutzer(benutzer) });
     } catch (fehler) {
       next(fehler);
@@ -131,7 +173,7 @@ export function erstelleAuthRouter(store: PflegeStore): Router {
       if (token) {
         await store.loescheSitzung(token);
       }
-      clearSessionCookie(res);
+      clearSessionCookie(req, res, cookieSecure);
       res.status(204).send();
     } catch (fehler) {
       next(fehler);

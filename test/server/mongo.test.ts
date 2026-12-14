@@ -6,13 +6,27 @@ import { afterAll, beforeAll, describe, expect, it } from 'vitest';
 import { createApp } from '../../server/app.ts';
 import { MongoPflegeStore } from '../../server/db.ts';
 import { DEMO_PASSWORT, seedWennLeer } from '../../server/seed.ts';
-import type { PflegeEintrag, PflegeListeAntwort } from '../../server/types.ts';
+import type { BildUploadAntwort, PflegeEintrag, PflegeListeAntwort } from '../../server/types.ts';
+
+const PNG_BYTES = Buffer.from([
+  0x89, 0x50, 0x4e, 0x47, 0x0d, 0x0a, 0x1a, 0x0a, 0x00, 0x00, 0x00, 0x0d, 0x49, 0x48, 0x44, 0x52,
+]);
 
 describe('PflegeRunde MongoDB-Integrationstest', () => {
   const testDbName = `pflegerunde_test_${randomUUID().replace(/-/g, '').slice(0, 12)}`;
   let store: MongoPflegeStore;
   let server: Server;
   let baseUrl: string;
+
+  async function anmelden(kennung: string): Promise<string> {
+    const res = await fetch(`${baseUrl}/api/auth/login`, {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify({ kennung, passwort: DEMO_PASSWORT }),
+    });
+    expect(res.status).toBe(200);
+    return (res.headers.get('set-cookie') ?? '').split(';')[0] ?? '';
+  }
 
   beforeAll(async () => {
     store = await MongoPflegeStore.verbinden({
@@ -42,11 +56,12 @@ describe('PflegeRunde MongoDB-Integrationstest', () => {
     }
   });
 
-  it('legt Indizes inkl. Unique-Indizes und TTL-Index fuer Sitzungen an', async () => {
+  it('legt Indizes inkl. Unique-Indizes, Bilder-Indizes und TTL-Index fuer Sitzungen an', async () => {
     const db = store.getDb();
     const benutzerIndizes = await db.collection('benutzer').indexes();
     const listenIndizes = await db.collection('listen').indexes();
     const sitzungenIndizes = await db.collection('sitzungen').indexes();
+    const bilderIndizes = await db.collection('bilder').indexes();
 
     expect(benutzerIndizes.some((idx) => idx.key.id === 1 && idx.unique === true)).toBe(true);
     expect(benutzerIndizes.some((idx) => idx.key.email === 1 && idx.unique === true)).toBe(true);
@@ -55,6 +70,8 @@ describe('PflegeRunde MongoDB-Integrationstest', () => {
     expect(
       sitzungenIndizes.some((idx) => idx.key.laeuftAbAm === 1 && idx.expireAfterSeconds === 0),
     ).toBe(true);
+    expect(bilderIndizes.some((idx) => idx.key.id === 1 && idx.unique === true)).toBe(true);
+    expect(bilderIndizes.some((idx) => idx.key.listeId === 1)).toBe(true);
   });
 
   it('seedet Demo-Daten idempotent und blendet passwortHash sowie _id per Projektion aus', async () => {
@@ -79,15 +96,8 @@ describe('PflegeRunde MongoDB-Integrationstest', () => {
     expect(oeffentlich).not.toHaveProperty('_id');
   });
 
-  it('persistiert Login, Listen, Eintraege und Erledigt-Status dauerhaft in MongoDB', async () => {
-    const loginRes = await fetch(`${baseUrl}/api/auth/login`, {
-      method: 'POST',
-      headers: { 'Content-Type': 'application/json' },
-      body: JSON.stringify({ kennung: 'max@wg-koblenz.de', passwort: DEMO_PASSWORT }),
-    });
-    expect(loginRes.status).toBe(200);
-    const cookie = (loginRes.headers.get('set-cookie') ?? '').split(';')[0];
-    expect(cookie).toContain('pflegerunde_session=');
+  it('persistiert Listen, ausgelagerte binaere Bilder, atomare Updates und Kaskadenloeschung in MongoDB', async () => {
+    const cookie = await anmelden('max@wg-koblenz.de');
 
     // Neue Liste anlegen
     const listeRes = await fetch(`${baseUrl}/api/listen`, {
@@ -99,7 +109,16 @@ describe('PflegeRunde MongoDB-Integrationstest', () => {
     const liste = (await listeRes.json()) as PflegeListeAntwort;
     expect(liste).not.toHaveProperty('_id');
 
-    // Eintrag anlegen
+    // Binaeres Bild in Collection "bilder" hochladen
+    const bildUploadRes = await fetch(`${baseUrl}/api/listen/${liste.id}/bilder`, {
+      method: 'POST',
+      headers: { 'Content-Type': 'image/png', Cookie: cookie },
+      body: PNG_BYTES,
+    });
+    expect(bildUploadRes.status).toBe(201);
+    const bild = (await bildUploadRes.json()) as BildUploadAntwort;
+
+    // Eintrag mit Bildreferenz anlegen
     const eintragRes = await fetch(`${baseUrl}/api/listen/${liste.id}/eintraege`, {
       method: 'POST',
       headers: { 'Content-Type': 'application/json', Cookie: cookie },
@@ -109,6 +128,7 @@ describe('PflegeRunde MongoDB-Integrationstest', () => {
         standort: 'Wohnzimmer',
         aufgabe: 'Tauchen und abtropfen lassen',
         intervall: { typ: 'woechentlich', uhrzeiten: ['09:00'], wochentage: [0], woechentag: 5 },
+        foto: bild.url,
       }),
     });
     expect(eintragRes.status).toBe(201);
@@ -127,7 +147,44 @@ describe('PflegeRunde MongoDB-Integrationstest', () => {
     expect(neuGelesen).not.toBeNull();
     expect(neuGelesen?.name).toBe('Mongo-Testliste');
     expect(neuGelesen?.eintraege).toHaveLength(1);
+    expect(neuGelesen?.eintraege[0].foto).toBe(bild.url);
     expect(neuGelesen?.eintraege[0].zuletztErledigtAm).toBe(erledigt.zuletztErledigtAm);
     expect(neuGelesen?.eintraege[0].zuletztErledigtVon).toBe('Max');
+
+    const gespeichertesBild = await store.findeBildNachId(bild.id);
+    expect(gespeichertesBild?.daten).toEqual(PNG_BYTES);
+
+    // Liste per DELETE loeschen -> entfernt Liste und verknuepftes Bild kaskadierend
+    const deleteRes = await fetch(`${baseUrl}/api/listen/${liste.id}`, {
+      method: 'DELETE',
+      headers: { Cookie: cookie },
+    });
+    expect(deleteRes.status).toBe(204);
+    expect(await store.findeListeDokumentNachId(liste.id)).toBeNull();
+    expect(await store.findeBildNachId(bild.id)).toBeNull();
+  });
+
+  it('loest einen Einmal-Zugangscode bei parallelen Beitritten atomar nur genau einmal ein', async () => {
+    const lisaCookie = await anmelden('lisa@wg-koblenz.de');
+    const petraCookie = await anmelden('petra@nachbarschaft.de');
+
+    const [resLisa, resPetra] = await Promise.all([
+      fetch(`${baseUrl}/api/listen/beitreten`, {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json', Cookie: lisaCookie },
+        body: JSON.stringify({ code: 'BUERO-7X2P' }),
+      }),
+      fetch(`${baseUrl}/api/listen/beitreten`, {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json', Cookie: petraCookie },
+        body: JSON.stringify({ code: 'BUERO-7X2P' }),
+      }),
+    ]);
+
+    const stati = [resLisa.status, resPetra.status].sort((a, b) => a - b);
+    expect(stati).toEqual([200, 404]);
+
+    const buero = await store.findeListeDokumentNachId('liste-buero');
+    expect(buero?.zugangscodes).toEqual([]);
   });
 });

@@ -5,7 +5,8 @@ import { afterAll, beforeEach, describe, expect, it } from 'vitest';
 import { createApp } from '../../server/app.ts';
 import { hashPasswort, pruefePasswort, SESSION_COOKIE_NAME } from '../../server/auth.ts';
 import { DEMO_PASSWORT, seedWennLeer } from '../../server/seed.ts';
-import type { PflegeEintrag, PflegeListeAntwort, Zugangscode } from '../../server/types.ts';
+import { sollDemoSeeden } from '../../server/server.ts';
+import type { BildUploadAntwort, PflegeEintrag, PflegeListeAntwort, Zugangscode } from '../../server/types.ts';
 import { InMemoryPflegeStore } from './memoryStore.ts';
 
 function extrahiereCookiePaar(response: Response): string {
@@ -13,6 +14,12 @@ function extrahiereCookiePaar(response: Response): string {
   if (!setCookie) return '';
   return setCookie.split(';')[0] ?? '';
 }
+
+const PNG_TEST_BYTES = Buffer.from([
+  0x89, 0x50, 0x4e, 0x47, 0x0d, 0x0a, 0x1a, 0x0a, 0x00, 0x00, 0x00, 0x0d, 0x49, 0x48, 0x44, 0x52,
+]);
+
+const JPEG_TEST_BYTES = Buffer.from([0xff, 0xd8, 0xff, 0xe0, 0x00, 0x10, 0x4a, 0x46, 0x49, 0x46]);
 
 describe('PflegeRunde Web-API (In-Memory)', () => {
   let store: InMemoryPflegeStore;
@@ -61,7 +68,7 @@ describe('PflegeRunde Web-API (In-Memory)', () => {
     await starteTestServer();
   });
 
-  describe('Basis, CORS & Fehlerbehandlung', () => {
+  describe('Basis, CORS, Proxy, Seeding & Rate-Limiting', () => {
     it('liefert 200 auf GET /api/health', async () => {
       const res = await fetch(`${baseUrl}/api/health`);
       expect(res.status).toBe(200);
@@ -158,6 +165,105 @@ describe('PflegeRunde Web-API (In-Memory)', () => {
       }
     });
 
+    it('steuert Secure-Cookie ueber COOKIE_SECURE (auto mit X-Forwarded-Proto, true und false)', async () => {
+      const testeModus = async (
+        cookieSecure: 'auto' | boolean,
+        forwardedProto?: string,
+      ): Promise<string> => {
+        const tempApp = createApp(store, { cookieSecure });
+        let tempServer!: Server;
+        await new Promise<void>((resolve) => {
+          tempServer = tempApp.listen(0, '127.0.0.1', () => resolve());
+        });
+        try {
+          const adresse = tempServer.address() as AddressInfo;
+          const res = await fetch(`http://127.0.0.1:${adresse.port}/api/auth/login`, {
+            method: 'POST',
+            headers: {
+              'Content-Type': 'application/json',
+              ...(forwardedProto ? { 'X-Forwarded-Proto': forwardedProto } : {}),
+            },
+            body: JSON.stringify({ kennung: 'max@wg-koblenz.de', passwort: DEMO_PASSWORT }),
+          });
+          expect(res.status).toBe(200);
+          return res.headers.get('set-cookie') ?? '';
+        } finally {
+          await new Promise<void>((resolve, reject) => {
+            tempServer.close((err) => (err ? reject(err) : resolve()));
+          });
+        }
+      };
+
+      expect(await testeModus('auto')).not.toContain('Secure');
+      expect(await testeModus('auto', 'https')).toContain('; Secure');
+      expect(await testeModus(true)).toContain('; Secure');
+      expect(await testeModus(false, 'https')).not.toContain('Secure');
+    });
+
+    it('steuert Demo-Seeding sauber ueber SEED_DEMO und NODE_ENV', () => {
+      expect(sollDemoSeeden({ SEED_DEMO: 'true', NODE_ENV: 'production' })).toBe(true);
+      expect(sollDemoSeeden({ SEED_DEMO: 'false', NODE_ENV: 'development' })).toBe(false);
+      expect(sollDemoSeeden({ NODE_ENV: 'production' })).toBe(false);
+      expect(sollDemoSeeden({})).toBe(true);
+    });
+
+    it('begrenzt Anmelde- und Beitrittsversuche mit 429 und Retry-After', async () => {
+      const limitApp = createApp(store, {
+        rateLimit: { fensterMs: 60_000, maxAnfragen: 2 },
+      });
+      let limitServer!: Server;
+      await new Promise<void>((resolve) => {
+        limitServer = limitApp.listen(0, '127.0.0.1', () => resolve());
+      });
+      try {
+        const limitUrl = `http://127.0.0.1:${(limitServer.address() as AddressInfo).port}`;
+
+        const login1 = await fetch(`${limitUrl}/api/auth/login`, {
+          method: 'POST',
+          headers: { 'Content-Type': 'application/json' },
+          body: JSON.stringify({ kennung: 'max@wg-koblenz.de', passwort: DEMO_PASSWORT }),
+        });
+        expect(login1.status).toBe(200);
+        const cookie = extrahiereCookiePaar(login1);
+
+        const login2 = await fetch(`${limitUrl}/api/auth/login`, {
+          method: 'POST',
+          headers: { 'Content-Type': 'application/json' },
+          body: JSON.stringify({ kennung: 'max@wg-koblenz.de', passwort: 'Falsch' }),
+        });
+        expect(login2.status).toBe(401);
+
+        const login3 = await fetch(`${limitUrl}/api/auth/login`, {
+          method: 'POST',
+          headers: { 'Content-Type': 'application/json' },
+          body: JSON.stringify({ kennung: 'max@wg-koblenz.de', passwort: DEMO_PASSWORT }),
+        });
+        expect(login3.status).toBe(429);
+        expect(Number(login3.headers.get('retry-after'))).toBeGreaterThanOrEqual(1);
+
+        // Beitritt besitzt eigenes Rate-Limit-Fenster (maxAnfragen: 2)
+        for (let i = 0; i < 2; i += 1) {
+          const res = await fetch(`${limitUrl}/api/listen/beitreten`, {
+            method: 'POST',
+            headers: { 'Content-Type': 'application/json', Cookie: cookie },
+            body: JSON.stringify({ code: 'XXXX-9999' }),
+          });
+          expect(res.status).toBe(404);
+        }
+        const beitrittLimit = await fetch(`${limitUrl}/api/listen/beitreten`, {
+          method: 'POST',
+          headers: { 'Content-Type': 'application/json', Cookie: cookie },
+          body: JSON.stringify({ code: 'XXXX-9999' }),
+        });
+        expect(beitrittLimit.status).toBe(429);
+        expect(Number(beitrittLimit.headers.get('retry-after'))).toBeGreaterThanOrEqual(1);
+      } finally {
+        await new Promise<void>((resolve, reject) => {
+          limitServer.close((err) => (err ? reject(err) : resolve()));
+        });
+      }
+    });
+
     it('ignoriert E11000-Duplikatfehler beim parallelen Seeding', async () => {
       const leererStore = new InMemoryPflegeStore();
       const duplikatFehler = Object.assign(new Error('E11000 duplicate key error'), {
@@ -201,7 +307,7 @@ describe('PflegeRunde Web-API (In-Memory)', () => {
       expect(await pruefePasswort('Falsch123!', hash1)).toBe(false);
     });
 
-    it('registriert, prueft /me, meldet ab und lehnt doppelte E-Mail mit 409 ab', async () => {
+    it('registriert mit Location-Header, setzt Cache-Control: no-store und lehnt doppelte E-Mail ab', async () => {
       const reg = await fetch(`${baseUrl}/api/auth/register`, {
         method: 'POST',
         headers: { 'Content-Type': 'application/json' },
@@ -212,6 +318,8 @@ describe('PflegeRunde Web-API (In-Memory)', () => {
         }),
       });
       expect(reg.status).toBe(201);
+      expect(reg.headers.get('location')).toBe('/api/auth/me');
+      expect(reg.headers.get('cache-control')).toBe('no-store');
       const setCookie = reg.headers.get('set-cookie') ?? '';
       expect(setCookie).toContain(`${SESSION_COOKIE_NAME}=`);
       expect(setCookie).toContain('HttpOnly');
@@ -227,6 +335,7 @@ describe('PflegeRunde Web-API (In-Memory)', () => {
       const cookie = extrahiereCookiePaar(reg);
       const me = await fetch(`${baseUrl}/api/auth/me`, { headers: { Cookie: cookie } });
       expect(me.status).toBe(200);
+      expect(me.headers.get('cache-control')).toBe('no-store');
       expect(((await me.json()) as { benutzer: { email: string } }).benutzer.email).toBe(
         'clara@beispiel.de',
       );
@@ -253,6 +362,33 @@ describe('PflegeRunde Web-API (In-Memory)', () => {
 
       const meNachLogout = await fetch(`${baseUrl}/api/auth/me`, { headers: { Cookie: cookie } });
       expect(meNachLogout.status).toBe(401);
+    });
+
+    it('erkennt mehrdeutige Benutzernamen beim Login (409) und erlaubt weiterhin E-Mail-Login', async () => {
+      const zweiterMax = await fetch(`${baseUrl}/api/auth/register`, {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({
+          name: 'Max',
+          email: 'max2@beispiel.de',
+          passwort: DEMO_PASSWORT,
+        }),
+      });
+      expect(zweiterMax.status).toBe(201);
+
+      const mehrdeutig = await fetch(`${baseUrl}/api/auth/login`, {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({ kennung: 'Max', passwort: DEMO_PASSWORT }),
+      });
+      expect(mehrdeutig.status).toBe(409);
+
+      const perEmail = await fetch(`${baseUrl}/api/auth/login`, {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({ kennung: 'max2@beispiel.de', passwort: DEMO_PASSWORT }),
+      });
+      expect(perEmail.status).toBe(200);
     });
 
     it('erlaubt Login mit Name oder E-Mail, lehnt falsche Daten mit 401 und abgelaufene Sitzung mit 401 ab', async () => {
@@ -298,16 +434,17 @@ describe('PflegeRunde Web-API (In-Memory)', () => {
     });
   });
 
-  describe('Listen, Rollen & Zugriffsschutz', () => {
+  describe('Listen, Rollen, Listenloeschung & Zugriffsschutz', () => {
     it('blockiert unangemeldete Anfragen an /api/listen mit 401', async () => {
       const res = await fetch(`${baseUrl}/api/listen`);
       expect(res.status).toBe(401);
     });
 
-    it('reichert Mitglieder an und blendet Zugangscodes fuer Nicht-Admins aus', async () => {
+    it('reichert Mitglieder an, setzt Cache-Control: no-store und blendet Codes fuer Nicht-Admins aus', async () => {
       const maxCookie = await anmeldenAls('Max');
       const maxRes = await fetch(`${baseUrl}/api/listen`, { headers: { Cookie: maxCookie } });
       expect(maxRes.status).toBe(200);
+      expect(maxRes.headers.get('cache-control')).toBe('no-store');
       const maxListen = (await maxRes.json()) as PflegeListeAntwort[];
       expect(maxListen).toHaveLength(2);
 
@@ -325,7 +462,7 @@ describe('PflegeRunde Web-API (In-Memory)', () => {
       expect(buero.zugangscodes).toEqual([]);
     });
 
-    it('erlaubt Liste anlegen (201) und PATCH nur fuer Admins (403 fuer Mitglied / Fremde, 404 unbekannt)', async () => {
+    it('erlaubt Liste anlegen (201 + Location), PATCH und DELETE nur fuer Admins', async () => {
       const lisaCookie = await anmeldenAls('Lisa');
       const erstellt = await fetch(`${baseUrl}/api/listen`, {
         method: 'POST',
@@ -334,16 +471,23 @@ describe('PflegeRunde Web-API (In-Memory)', () => {
       });
       expect(erstellt.status).toBe(201);
       const neueListe = (await erstellt.json()) as PflegeListeAntwort;
+      expect(erstellt.headers.get('location')).toBe(`/api/listen/${neueListe.id}`);
       expect(neueListe.name).toBe('Balkon-Oase');
       expect(neueListe.mitglieder[0].rolle).toBe('admin');
 
-      // Lisa ist in WG-Haushalt nur Mitglied -> 403
+      // Lisa ist in WG-Haushalt nur Mitglied -> 403 bei PATCH und DELETE
       const verboten = await fetch(`${baseUrl}/api/listen/liste-wg-haushalt`, {
         method: 'PATCH',
         headers: { 'Content-Type': 'application/json', Cookie: lisaCookie },
         body: JSON.stringify({ name: 'Fremdgeaendert' }),
       });
       expect(verboten.status).toBe(403);
+
+      const delVerboten = await fetch(`${baseUrl}/api/listen/liste-wg-haushalt`, {
+        method: 'DELETE',
+        headers: { Cookie: lisaCookie },
+      });
+      expect(delVerboten.status).toBe(403);
 
       // Admin Max darf PATCH ausfuehren -> 200
       const maxCookie = await anmeldenAls('Max');
@@ -359,6 +503,14 @@ describe('PflegeRunde Web-API (In-Memory)', () => {
       const gepatcht = (await okPatch.json()) as PflegeListeAntwort;
       expect(gepatcht.name).toBe('WG Koblenz Neu');
       expect(gepatcht.codeEinstellungen).toEqual({ einmalig: true, begrenztAuf24h: false });
+
+      // Lisa darf ihre eigene neue Liste wieder loeschen -> 204
+      const okDelete = await fetch(`${baseUrl}/api/listen/${neueListe.id}`, {
+        method: 'DELETE',
+        headers: { Cookie: lisaCookie },
+      });
+      expect(okDelete.status).toBe(204);
+      expect(await store.findeListeDokumentNachId(neueListe.id)).toBeNull();
 
       // Unbekannte Liste -> 404, ungueltige ID -> 400
       expect(
@@ -383,9 +535,148 @@ describe('PflegeRunde Web-API (In-Memory)', () => {
     });
   });
 
-  describe('Pflegeeintraege (CRUD, Erledigt, Statuskorrektur & Validierung)', () => {
-    it('unterstuetzt Erstellen, Lesen, Bearbeiten, Erledigen, Rueckgaengig via abgedecktBis: null und Loeschen', async () => {
+  describe('Ausgelagerter Bild-Upload & Datenschutz', () => {
+    it('speichert Bilder binaer, prueft Magic Bytes / Listenzugehoerigkeit und bereinigt verwaiste Bilder', async () => {
+      const maxCookie = await anmeldenAls('Max');
       const lisaCookie = await anmeldenAls('Lisa');
+      const petraCookie = await anmeldenAls('Petra');
+
+      // SVG wird als 415 abgewiesen
+      const svgRes = await fetch(`${baseUrl}/api/listen/liste-wg-haushalt/bilder`, {
+        method: 'POST',
+        headers: { 'Content-Type': 'image/svg+xml', Cookie: maxCookie },
+        body: '<svg xmlns="http://www.w3.org/2000/svg"></svg>',
+      });
+      expect(svgRes.status).toBe(415);
+
+      // Falsche Magic Bytes unter image/png -> 400
+      const fakePng = await fetch(`${baseUrl}/api/listen/liste-wg-haushalt/bilder`, {
+        method: 'POST',
+        headers: { 'Content-Type': 'image/png', Cookie: maxCookie },
+        body: Buffer.from('kein-echtes-png'),
+      });
+      expect(fakePng.status).toBe(400);
+
+      // Base64-Data-URL im Eintrags-JSON wird abgelehnt -> 400
+      const base64Abgelehnt = await fetch(`${baseUrl}/api/listen/liste-wg-haushalt/eintraege`, {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json', Cookie: maxCookie },
+        body: JSON.stringify({
+          name: 'Test',
+          kategorie: 'pflanze',
+          standort: 'Flur',
+          aufgabe: 'Giessen',
+          intervall: { typ: 'taeglich', uhrzeiten: ['08:00'], wochentage: [0], woechentag: 0 },
+          foto: 'data:image/png;base64,iVBORw0KGgo=',
+        }),
+      });
+      expect(base64Abgelehnt.status).toBe(400);
+
+      // Gueltiger PNG-Upload -> 201 + Location
+      const uploadRes = await fetch(`${baseUrl}/api/listen/liste-wg-haushalt/bilder`, {
+        method: 'POST',
+        headers: { 'Content-Type': 'image/png', Cookie: lisaCookie },
+        body: PNG_TEST_BYTES,
+      });
+      expect(uploadRes.status).toBe(201);
+      const hochgeladen = (await uploadRes.json()) as BildUploadAntwort;
+      expect(hochgeladen.id).toMatch(/^bild-/);
+      expect(hochgeladen.url).toBe(`/api/bilder/${hochgeladen.id}`);
+      expect(uploadRes.headers.get('location')).toBe(hochgeladen.url);
+
+      // Listenmitglied Lisa darf Bild abrufen
+      const getOk = await fetch(`${baseUrl}${hochgeladen.url}`, { headers: { Cookie: lisaCookie } });
+      expect(getOk.status).toBe(200);
+      expect(getOk.headers.get('content-type')).toContain('image/png');
+      expect(getOk.headers.get('cache-control')).toBe('private, max-age=31536000, immutable');
+      expect(getOk.headers.get('x-content-type-options')).toBe('nosniff');
+      expect(Buffer.from(await getOk.arrayBuffer())).toEqual(PNG_TEST_BYTES);
+
+      // Fremde Nutzerin Petra erhaelt 403
+      const getFremd = await fetch(`${baseUrl}${hochgeladen.url}`, { headers: { Cookie: petraCookie } });
+      expect(getFremd.status).toBe(403);
+
+      // Cross-List-IDOR: Bild aus liste-wg-haushalt darf nicht in liste-buero verknuepft werden
+      const crossList = await fetch(`${baseUrl}/api/listen/liste-buero/eintraege`, {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json', Cookie: maxCookie },
+        body: JSON.stringify({
+          name: 'Fremdbild-Versuch',
+          kategorie: 'pflanze',
+          standort: 'Buero',
+          aufgabe: 'Giessen',
+          intervall: { typ: 'taeglich', uhrzeiten: ['09:00'], wochentage: [0], woechentag: 0 },
+          foto: hochgeladen.url,
+        }),
+      });
+      expect(crossList.status).toBe(400);
+
+      // Eintrag in passender Liste mit Bild anlegen
+      const erstelltRes = await fetch(`${baseUrl}/api/listen/liste-wg-haushalt/eintraege`, {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json', Cookie: lisaCookie },
+        body: JSON.stringify({
+          name: 'Orchidee',
+          kategorie: 'pflanze',
+          standort: 'Wohnzimmer',
+          aufgabe: 'Tauchen',
+          intervall: { typ: 'woechentlich', uhrzeiten: ['09:00'], wochentage: [0], woechentag: 1 },
+          foto: hochgeladen.url,
+        }),
+      });
+      expect(erstelltRes.status).toBe(201);
+      const eintrag = (await erstelltRes.json()) as PflegeEintrag;
+
+      // Zweites JPEG-Bild hochladen und per PUT austauschen -> erstes Bild wird geloescht
+      const upload2Res = await fetch(`${baseUrl}/api/listen/liste-wg-haushalt/bilder`, {
+        method: 'POST',
+        headers: { 'Content-Type': 'image/jpeg', Cookie: maxCookie },
+        body: JPEG_TEST_BYTES,
+      });
+      expect(upload2Res.status).toBe(201);
+      const bild2 = (await upload2Res.json()) as BildUploadAntwort;
+
+      const putRes = await fetch(`${baseUrl}/api/listen/liste-wg-haushalt/eintraege/${eintrag.id}`, {
+        method: 'PUT',
+        headers: { 'Content-Type': 'application/json', Cookie: maxCookie },
+        body: JSON.stringify({
+          name: eintrag.name,
+          kategorie: eintrag.kategorie,
+          standort: eintrag.standort,
+          aufgabe: eintrag.aufgabe,
+          intervall: eintrag.intervall,
+          foto: bild2.url,
+        }),
+      });
+      expect(putRes.status).toBe(200);
+      expect(
+        (await fetch(`${baseUrl}${hochgeladen.url}`, { headers: { Cookie: maxCookie } })).status,
+      ).toBe(404);
+
+      // Loeschen des Eintrags entfernt auch das verbliebene Bild
+      const delRes = await fetch(`${baseUrl}/api/listen/liste-wg-haushalt/eintraege/${eintrag.id}`, {
+        method: 'DELETE',
+        headers: { Cookie: maxCookie },
+      });
+      expect(delRes.status).toBe(204);
+      expect((await fetch(`${baseUrl}${bild2.url}`, { headers: { Cookie: maxCookie } })).status).toBe(
+        404,
+      );
+    });
+  });
+
+  describe('Pflegeeintraege (CRUD, Erledigt, striktes PUT & Validierung)', () => {
+    it('unterstuetzt Erstellen (Location), Lesen, striktes PUT, Erledigen und Loeschen', async () => {
+      const lisaCookie = await anmeldenAls('Lisa');
+
+      // Bild hochladen fuer den neuen Eintrag
+      const bildRes = await fetch(`${baseUrl}/api/listen/liste-wg-haushalt/bilder`, {
+        method: 'POST',
+        headers: { 'Content-Type': 'image/png', Cookie: lisaCookie },
+        body: PNG_TEST_BYTES,
+      });
+      expect(bildRes.status).toBe(201);
+      const bild = (await bildRes.json()) as BildUploadAntwort;
 
       // Erstellen als normales Listenmitglied
       const erstelltRes = await fetch(`${baseUrl}/api/listen/liste-wg-haushalt/eintraege`, {
@@ -402,11 +693,14 @@ describe('PflegeRunde Web-API (In-Memory)', () => {
             wochentage: [0, 1, 2, 3, 4, 5, 6],
             woechentag: 1,
           },
-          foto: 'data:image/webp;base64,UklGRh4AAABXRUJQVlA4TBEAAAAvAAAAAAfQ//73v/+BiOh/AAA=',
+          foto: bild.url,
         }),
       });
       expect(erstelltRes.status).toBe(201);
       const eintrag = (await erstelltRes.json()) as PflegeEintrag;
+      expect(erstelltRes.headers.get('location')).toBe(
+        `/api/listen/liste-wg-haushalt/eintraege/${eintrag.id}`,
+      );
       expect(eintrag.id).toMatch(/^eintrag-/);
       expect(eintrag.zuletztErledigtVon).toBe('Lisa');
 
@@ -427,8 +721,8 @@ describe('PflegeRunde Web-API (In-Memory)', () => {
       expect(erledigtEintrag.zuletztErledigtVon).toBe('Lisa');
       expect(erledigtEintrag.abgedecktBis).toBeTruthy();
 
-      // Bearbeiten ohne Änderung von zuletztErledigtAm erhält abgedecktBis und foto
-      const ohneAenderungRes = await fetch(
+      // Vollstaendiges PUT mit explizitem foto und abgedecktBis erhaelt beide Felder
+      const mitFeldernRes = await fetch(
         `${baseUrl}/api/listen/liste-wg-haushalt/eintraege/eintrag-tomaten`,
         {
           method: 'PUT',
@@ -439,18 +733,20 @@ describe('PflegeRunde Web-API (In-Memory)', () => {
             standort: 'Balkon Süd-West',
             aufgabe: erledigtEintrag.aufgabe,
             intervall: erledigtEintrag.intervall,
+            foto: erledigtEintrag.foto,
             zuletztErledigtAm: erledigtEintrag.zuletztErledigtAm,
             zuletztErledigtVon: erledigtEintrag.zuletztErledigtVon,
+            abgedecktBis: erledigtEintrag.abgedecktBis,
           }),
         },
       );
-      expect(ohneAenderungRes.status).toBe(200);
-      const erhalten = (await ohneAenderungRes.json()) as PflegeEintrag;
+      expect(mitFeldernRes.status).toBe(200);
+      const erhalten = (await mitFeldernRes.json()) as PflegeEintrag;
       expect(erhalten.abgedecktBis).toBe(erledigtEintrag.abgedecktBis);
       expect(erhalten.foto).toBe(erledigtEintrag.foto);
 
-      // Rueckgaengig / Statuskorrektur mit abgedecktBis: null und Foto entfernen mit foto: null
-      const korrekturRes = await fetch(
+      // Striktes PUT: Weglassen optionaler Felder (foto/abgedecktBis) entfernt diese vollstaendig
+      const ohneOptionaleRes = await fetch(
         `${baseUrl}/api/listen/liste-wg-haushalt/eintraege/eintrag-tomaten`,
         {
           method: 'PUT',
@@ -461,19 +757,17 @@ describe('PflegeRunde Web-API (In-Memory)', () => {
             standort: 'Balkon Westseite',
             aufgabe: erledigtEintrag.aufgabe,
             intervall: erledigtEintrag.intervall,
-            foto: null,
             zuletztErledigtAm: '2026-01-01T08:00:00.000Z',
             zuletztErledigtVon: 'Max',
-            abgedecktBis: null,
           }),
         },
       );
-      expect(korrekturRes.status).toBe(200);
-      const korrigiert = (await korrekturRes.json()) as PflegeEintrag;
-      expect(korrigiert.standort).toBe('Balkon Westseite');
-      expect(korrigiert.foto).toBeUndefined();
-      expect(korrigiert.abgedecktBis).toBeUndefined();
-      expect(korrigiert.zuletztErledigtVon).toBe('Max');
+      expect(ohneOptionaleRes.status).toBe(200);
+      const ersetzt = (await ohneOptionaleRes.json()) as PflegeEintrag;
+      expect(ersetzt.standort).toBe('Balkon Westseite');
+      expect(ersetzt.foto).toBeUndefined();
+      expect(ersetzt.abgedecktBis).toBeUndefined();
+      expect(ersetzt.zuletztErledigtVon).toBe('Max');
 
       // Loeschen -> 204, danach 404
       const delRes = await fetch(
@@ -491,7 +785,6 @@ describe('PflegeRunde Web-API (In-Memory)', () => {
 
     it('lehnt ungueltige Eingaben mit 400 und fremde Benutzer mit 403 ab', async () => {
       const petraCookie = await anmeldenAls('Petra');
-      // Petra ist nicht Mitglied von liste-wg-haushalt -> 403
       const fremdRes = await fetch(
         `${baseUrl}/api/listen/liste-wg-haushalt/eintraege/eintrag-katze`,
         { headers: { Cookie: petraCookie } },
@@ -499,7 +792,6 @@ describe('PflegeRunde Web-API (In-Memory)', () => {
       expect(fremdRes.status).toBe(403);
 
       const maxCookie = await anmeldenAls('Max');
-      // Ungueltige Kategorie / Uhrzeit / Foto-URL (XSS / SVG)
       const ungueltigFoto = await fetch(`${baseUrl}/api/listen/liste-wg-haushalt/eintraege`, {
         method: 'POST',
         headers: { 'Content-Type': 'application/json', Cookie: maxCookie },
@@ -509,7 +801,7 @@ describe('PflegeRunde Web-API (In-Memory)', () => {
           standort: 'Flur',
           aufgabe: 'Giessen',
           intervall: { typ: 'taeglich', uhrzeiten: ['08:00'], wochentage: [0], woechentag: 0 },
-          foto: 'data:image/svg+xml;base64,PHN2Zz48L3N2Zz4=',
+          foto: 'https://evil.example/bild.png',
         }),
       });
       expect(ungueltigFoto.status).toBe(400);
@@ -529,13 +821,12 @@ describe('PflegeRunde Web-API (In-Memory)', () => {
     });
   });
 
-  describe('Zugangscodes (Erstellen, Einmalcode, 24h-Ablauf, Loeschen)', () => {
+  describe('Zugangscodes (Erstellen, Location, Einmalcode, 24h-Ablauf, Loeschen)', () => {
     it('erlaubt Code-Verwaltung nur fuer Admins und prueft Einmalcodes sowie 24h-Ablauf', async () => {
       const lisaCookie = await anmeldenAls('Lisa');
       const maxCookie = await anmeldenAls('Max');
       const petraCookie = await anmeldenAls('Petra');
 
-      // Nicht-Admin darf keinen Code erstellen -> 403
       expect(
         (
           await fetch(`${baseUrl}/api/listen/liste-wg-haushalt/codes`, {
@@ -545,16 +836,17 @@ describe('PflegeRunde Web-API (In-Memory)', () => {
         ).status,
       ).toBe(403);
 
-      // Admin erstellt Code -> 201
       const codeRes = await fetch(`${baseUrl}/api/listen/liste-wg-haushalt/codes`, {
         method: 'POST',
         headers: { Cookie: maxCookie },
       });
       expect(codeRes.status).toBe(201);
       const neuerCode = (await codeRes.json()) as Zugangscode;
+      expect(codeRes.headers.get('location')).toBe(
+        `/api/listen/liste-wg-haushalt/codes/${neuerCode.id}`,
+      );
       expect(neuerCode.code).toMatch(/^[A-Z2-9]{4}-[A-Z2-9]{4}$/);
 
-      // Admin loescht Code -> 204
       expect(
         (
           await fetch(`${baseUrl}/api/listen/liste-wg-haushalt/codes/${neuerCode.id}`, {
@@ -564,7 +856,6 @@ describe('PflegeRunde Web-API (In-Memory)', () => {
         ).status,
       ).toBe(204);
 
-      // Einmalcode BUERO-7X2P: Lisa tritt bei (200), danach ist Code verbraucht (Petra bekommt 404)
       const beitritt1 = await fetch(`${baseUrl}/api/listen/beitreten`, {
         method: 'POST',
         headers: { 'Content-Type': 'application/json', Cookie: lisaCookie },
@@ -582,7 +873,6 @@ describe('PflegeRunde Web-API (In-Memory)', () => {
       });
       expect(beitritt2.status).toBe(404);
 
-      // Bereits Mitglied -> 409 (Max tritt WEBER-24 bei, danach nochmal -> 409)
       expect(
         (
           await fetch(`${baseUrl}/api/listen/beitreten`, {
@@ -604,14 +894,12 @@ describe('PflegeRunde Web-API (In-Memory)', () => {
       ).toBe(409);
 
       // 24h abgelaufener Code -> 400
-      const wgDoc = (await store.findeListeDokumentNachId('liste-wg-haushalt'))!;
-      wgDoc.zugangscodes.push({
+      await store.fuegeCodeHinzu('liste-wg-haushalt', {
         id: 'code-alt',
         code: 'ALT1-2345',
         erstelltAm: new Date(Date.now() - 26 * 60 * 60 * 1000).toISOString(),
         erstelltVonName: 'Max',
       });
-      await store.aktualisiereListe(wgDoc);
 
       const abgelaufenRes = await fetch(`${baseUrl}/api/listen/beitreten`, {
         method: 'POST',
@@ -622,12 +910,12 @@ describe('PflegeRunde Web-API (In-Memory)', () => {
     });
   });
 
-  describe('Mitgliederverwaltung', () => {
-    it('schuetzt Admin-Rechte, das letzte Mitglied und die einzige Verwaltungsperson', async () => {
+  describe('Mitgliederverwaltung & Admin-Uebergabe', () => {
+    it('schuetzt Admin-Rechte, das letzte Mitglied und erlaubt Rollenuebergabe vor Austritt', async () => {
       const maxCookie = await anmeldenAls('Max');
       const lisaCookie = await anmeldenAls('Lisa');
 
-      // Lisa (Mitglied) darf Max nicht entfernen -> 403
+      // Lisa (Mitglied) darf weder Max entfernen noch Rollen aendern -> 403
       expect(
         (
           await fetch(`${baseUrl}/api/listen/liste-wg-haushalt/mitglieder/user-max`, {
@@ -637,7 +925,17 @@ describe('PflegeRunde Web-API (In-Memory)', () => {
         ).status,
       ).toBe(403);
 
-      // Max (einziger Admin bei 2 Mitgliedern) darf sich nicht entfernen -> 400
+      expect(
+        (
+          await fetch(`${baseUrl}/api/listen/liste-wg-haushalt/mitglieder/user-lisa`, {
+            method: 'PATCH',
+            headers: { 'Content-Type': 'application/json', Cookie: lisaCookie },
+            body: JSON.stringify({ rolle: 'admin' }),
+          })
+        ).status,
+      ).toBe(403);
+
+      // Max (einziger Admin bei 2 Mitgliedern) darf sich weder entfernen noch herabstufen -> 400
       expect(
         (
           await fetch(`${baseUrl}/api/listen/liste-wg-haushalt/mitglieder/user-max`, {
@@ -647,22 +945,45 @@ describe('PflegeRunde Web-API (In-Memory)', () => {
         ).status,
       ).toBe(400);
 
-      // Lisa darf sich selbst entfernen -> 204
       expect(
         (
-          await fetch(`${baseUrl}/api/listen/liste-wg-haushalt/mitglieder/user-lisa`, {
-            method: 'DELETE',
-            headers: { Cookie: lisaCookie },
+          await fetch(`${baseUrl}/api/listen/liste-wg-haushalt/mitglieder/user-max`, {
+            method: 'PATCH',
+            headers: { 'Content-Type': 'application/json', Cookie: maxCookie },
+            body: JSON.stringify({ rolle: 'mitglied' }),
           })
         ).status,
-      ).toBe(204);
+      ).toBe(400);
 
-      // Max ist jetzt letztes Mitglied -> darf nicht entfernt werden -> 400
+      // Admin-Uebergabe an Lisa -> 200
+      const befoerdern = await fetch(
+        `${baseUrl}/api/listen/liste-wg-haushalt/mitglieder/user-lisa`,
+        {
+          method: 'PATCH',
+          headers: { 'Content-Type': 'application/json', Cookie: maxCookie },
+          body: JSON.stringify({ rolle: 'admin' }),
+        },
+      );
+      expect(befoerdern.status).toBe(200);
+      const wgMitZweiAdmins = (await befoerdern.json()) as PflegeListeAntwort;
+      expect(wgMitZweiAdmins.mitglieder.find((m) => m.userId === 'user-lisa')?.rolle).toBe('admin');
+
+      // Jetzt darf Max sich selbst entfernen (Liste verlassen) -> 204
       expect(
         (
           await fetch(`${baseUrl}/api/listen/liste-wg-haushalt/mitglieder/user-max`, {
             method: 'DELETE',
             headers: { Cookie: maxCookie },
+          })
+        ).status,
+      ).toBe(204);
+
+      // Lisa ist jetzt letztes Mitglied -> darf nicht entfernt werden -> 400 (Liste loeschen stattdessen moeglich)
+      expect(
+        (
+          await fetch(`${baseUrl}/api/listen/liste-wg-haushalt/mitglieder/user-lisa`, {
+            method: 'DELETE',
+            headers: { Cookie: lisaCookie },
           })
         ).status,
       ).toBe(400);
@@ -672,7 +993,7 @@ describe('PflegeRunde Web-API (In-Memory)', () => {
         (
           await fetch(`${baseUrl}/api/listen/liste-wg-haushalt/mitglieder/user-unbekannt`, {
             method: 'DELETE',
-            headers: { Cookie: maxCookie },
+            headers: { Cookie: lisaCookie },
           })
         ).status,
       ).toBe(404);

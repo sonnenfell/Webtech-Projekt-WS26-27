@@ -1,25 +1,36 @@
 /** Einstiegspunkt des PflegeRunde-API-Servers (MongoDB-Verbindung, Seeding und HTTP-Server). */
 import { existsSync } from 'node:fs';
+import { pathToFileURL } from 'node:url';
 import { createApp } from './app.ts';
 import { MongoPflegeStore } from './db.ts';
 import { seedWennLeer } from './seed.ts';
 
-// Lokale .env-Datei laden, falls vorhanden (ohne externes dotenv-Paket über Node-Bordmittel).
-if (existsSync('.env')) {
-  process.loadEnvFile?.('.env');
-}
-
-const port = Number(process.env.PORT ?? 3001);
-if (!Number.isInteger(port) || port < 1 || port > 65535) {
-  console.error(`Ungültiger PORT-Wert: "${process.env.PORT}"`);
-  process.exit(1);
+/** Prüft anhand von SEED_DEMO (oder NODE_ENV), ob Demo-Konten bei leerer DB angelegt werden sollen. */
+export function sollDemoSeeden(env: Record<string, string | undefined> = process.env): boolean {
+  const explizit = env.SEED_DEMO?.trim().toLowerCase();
+  if (explizit === 'true' || explizit === '1') return true;
+  if (explizit === 'false' || explizit === '0') return false;
+  return env.NODE_ENV !== 'production';
 }
 
 async function starten(): Promise<void> {
+  // Lokale .env-Datei laden, falls vorhanden (ohne externes dotenv-Paket über Node-Bordmittel).
+  if (existsSync('.env')) {
+    process.loadEnvFile?.('.env');
+  }
+
+  const port = Number(process.env.PORT ?? 3001);
+  if (!Number.isInteger(port) || port < 1 || port > 65535) {
+    console.error(`Ungültiger PORT-Wert: "${process.env.PORT}"`);
+    process.exit(1);
+  }
+
   const store = await MongoPflegeStore.verbinden();
-  const geseedet = await seedWennLeer(store);
-  if (geseedet) {
-    console.log('Demo-Benutzer und Beispiellisten wurden in MongoDB angelegt.');
+  if (sollDemoSeeden()) {
+    const geseedet = await seedWennLeer(store);
+    if (geseedet) {
+      console.log('Demo-Benutzer und Beispiellisten wurden in MongoDB angelegt.');
+    }
   }
 
   const app = createApp(store);
@@ -52,7 +63,12 @@ async function starten(): Promise<void> {
   process.on('SIGTERM', () => sauberBeenden('SIGTERM'));
 }
 
-starten().catch((fehler) => {
-  console.error('Serverstart fehlgeschlagen:', fehler);
-  process.exit(1);
-});
+const istDirekterStart =
+  Boolean(process.argv[1]) && import.meta.url === pathToFileURL(process.argv[1]).href;
+
+if (istDirekterStart) {
+  starten().catch((fehler) => {
+    console.error('Serverstart fehlgeschlagen:', fehler);
+    process.exit(1);
+  });
+}
