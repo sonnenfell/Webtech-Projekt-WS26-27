@@ -52,6 +52,14 @@ docker compose ps
 docker compose down
 ```
 
+> **Sicherheitshinweis:** `compose.yaml` ist für lokale Demo- und Bewertungsstarts ausgelegt und legt bei leerer Datenbank standardmäßig die Demo-Konten mit dem öffentlich bekannten Passwort `Pflege123!` an (`SEED_DEMO=${SEED_DEMO:-true}`). Für eine echte Bereitstellung das Seeding beim ersten Start deaktivieren:
+>
+> ```bash
+> SEED_DEMO=false docker compose up -d --build
+> ```
+>
+> Bereits angelegte Demo-Konten bleiben in einem bestehenden Volume erhalten; in diesem Fall vorher `docker compose down -v` ausführen (löscht alle Daten).
+
 - **Frontend (`frontend`)**: Läuft unter `http://localhost:8080` (`nginx:stable-alpine`, Multi-Stage-Build aus `Dockerfile.frontend`).
 - **Web API (`api`)**: Läuft unter `http://localhost:3001` (`node:26-alpine`, `Dockerfile.api` mit `NODE_ENV=production`, `COOKIE_SECURE=auto`, `TZ=Europe/Berlin` und Healthcheck-Abhängigkeit zu `mongo`).
 - **Datenbank (`mongo`)**: Offizielles `mongo:9`-Image, nur intern im Compose-Netzwerk unter `mongodb://mongo:27017` erreichbar, mit persistentem Volume `mongo-daten` unter `/data/db`.
@@ -117,7 +125,7 @@ Kopiere bei Bedarf `.env.example` nach `.env` und passe die Werte an:
 | `FRONTEND_ORIGIN` | `http://localhost:5173` | Erlaubte Frontend-Origin(s) für CORS (kommagetrennt, kein `*`) |
 | `TRUST_PROXY` | `false` | Reverse-Proxy-Vertrauenseinstellung (`false` bei Direktzugriff, `1` hinter `nginx`/Proxy) |
 | `COOKIE_SECURE` | `auto` | Steuert das `Secure`-Cookie-Attribut (`auto` über `req.secure` / `X-Forwarded-Proto`, oder `true`/`false`) |
-| `SEED_DEMO` | `true` (dev) | Legt Demo-Daten bei leerer DB an (`false` für Produktion ohne Demo-Konten) |
+| `SEED_DEMO` | `true` außer bei `NODE_ENV=production`; in `compose.yaml` `true` | Legt Demo-Daten bei leerer DB an (für Produktion unbedingt `false`, z. B. `SEED_DEMO=false docker compose up -d --build`) |
 | `TZ` | `Europe/Berlin` | Server-Zeitzone für einheitliche Termin- und Wochentagsberechnung |
 | `VITE_API_URL` | `http://localhost:3001` | Basis-URL der API für das Vite-Frontend |
 
