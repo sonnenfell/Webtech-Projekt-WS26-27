@@ -20,9 +20,14 @@ services:
       - "3001:3001"
     environment:
       PORT: 3001
+      NODE_ENV: production
       MONGODB_URL: mongodb://mongo:27017
       MONGODB_DB: pflegerunde
       CORS_ORIGIN: http://localhost:8080
+      COOKIE_SECURE: auto
+      # Für produktiven Betrieb ohne Demo-Konten auf "false" setzen
+      SEED_DEMO: "true"
+      TZ: Europe/Berlin
     depends_on:
       mongo:
         condition: service_healthy
