@@ -31,8 +31,8 @@ Beim ersten Start des Servers gegen eine leere MongoDB-Datenbank legt das Seed-S
 
 - **Gemeinsame Fachlogik (`shared/`)**: Typen (`shared/types.ts`), Intervall-/Fälligkeitsberechnung (`shared/intervall.ts`) und Zugangscode-Hilfsfunktionen (`shared/codes.ts`) werden ohne Duplizierung von Frontend und Backend genutzt.
 - **Frontend (`src/`)**: React 19, TypeScript (`strict: true`) und Vite, entflochten in API-Client (`src/api/client.ts`), Custom Hooks (`src/hooks/useHashRoute.ts`, `src/hooks/usePflegeDaten.ts`), modulare Komponenten (`src/components/`) mit CSS Modules (`*.module.css`) und gemeinsame Design-Tokens (`src/index.css`, `src/styles/shared.css`).
-- **Backend (`server/`)**: Node.js 22+ mit Express 5 und nativer TypeScript-Ausführung (`node server/server.ts`, `strict: true`), gezielter CORS-Konfiguration (`credentials: true`, ohne Wildcard `*`), `trust proxy`- und `COOKIE_SECURE`-Unterstützung für Reverse Proxies, Rate-Limiting (`429`), zentraler Auth-Middleware (`anmeldungPruefen`), `Cache-Control: no-store` auf privaten Endpunkten, `Location`-Headern bei `201 Created`, serverseitiger Eingabe- und Magic-Byte-Validierung sowie rollenbasierter Autorisierung (`admin` vs. `mitglied`).
-- **Datenbank (MongoDB)**: Offizieller `mongodb`-Treiber mit atomaren Updates (`$set`, `$unset`, `$push`, `$pull`, `findOneAndUpdate`) über die vier Collections `benutzer`, `listen` (Einträge und Zugangscodes eingebettet, Mitglieder per `userId` referenziert), `sitzungen` (inkl. TTL-Index) und `bilder` (ausgelagerte binäre Standortfotos als BSON `Binary` statt Base64 im Listendokument).
+- **Backend (`server/`)**: Node.js 22+ mit Express 5 und nativer TypeScript-Ausführung (`node server/server.ts`, `strict: true`), gezielter CORS-Konfiguration (`credentials: true`, ohne Wildcard `*`), konfigurierbarem `trust proxy` (`TRUST_PROXY`, Standard `false`) und `COOKIE_SECURE`, über MongoDB verteiltem Rate-Limiting (`429`), zentraler Auth-Middleware (`anmeldungPruefen`), `Cache-Control: no-store` auf privaten Endpunkten inklusive `/api/bilder/:bildId`, `Location`-Headern bei `201 Created`, serverseitiger Eingabe- und Magic-Byte-Validierung, Upload-Quoten/TTL sowie rollenbasierter Autorisierung (`admin` vs. `mitglied`).
+- **Datenbank (MongoDB)**: Offizieller `mongodb`-Treiber mit atomaren Updates (`$set`, `$unset`, `$push`, `$pull`, `$inc`, `findOneAndUpdate`) über die fünf Collections `benutzer`, `listen` (Einträge und Zugangscodes eingebettet, Mitglieder per `userId` referenziert), `sitzungen` (inkl. TTL-Index), `bilder` (ausgelagerte binäre Standortfotos als BSON `Binary` mit Eintragsbindung und Upload-TTL statt Base64 im Listendokument) und `rate_limits` (replikaübergreifende Rate-Limit-Fenster mit TTL-Index).
 - **Barrierefreiheit und Qualität**: Semantisches HTML5, WCAG-AA-Kontraste, Fokusfalle in modalen Dialogen (`role="alertdialog"`), Tastaturbedienbarkeit sowie automatisierte Frontend-, API- und MongoDB-Tests.
 
 ## Betrieb mit Docker & Docker Compose
@@ -58,7 +58,7 @@ docker compose down
 
 ### Optionales Load Balancing hinter nginx
 
-Mit `compose.loadbalancer.yaml` wird die Web API auf drei zustandslose Replikas skaliert und über einen `nginx`-Load-Balancer (`least_conn`, Konfiguration in `nginx/api.conf`) unter Port `3001` angesprochen. Da Sessions in MongoDB gespeichert sind, Schreibzugriffe atomar über MongoDB-Operatoren laufen und parallele Seeding-Aufrufe beim Erststart gegen `E11000`-Duplikate abgesichert sind, funktionieren Anfragen über beliebige Instanzen hinweg ohne Sticky Sessions.
+Mit `compose.loadbalancer.yaml` wird die Web API auf drei zustandslose Replikas skaliert und über einen `nginx`-Load-Balancer (`least_conn`, Konfiguration in `nginx/api.conf`, `TRUST_PROXY=1`) unter Port `3001` angesprochen. Da Sessions und Rate-Limit-Zähler zentral in MongoDB gespeichert sind, Schreibzugriffe atomar über MongoDB-Operatoren laufen und parallele Seeding-Aufrufe beim Erststart gegen `E11000`-Duplikate abgesichert sind, funktionieren Anfragen über beliebige Instanzen hinweg ohne Sticky Sessions.
 
 ```bash
 # 6 Container starten (frontend, nginx-LB, 3x api, mongo)
@@ -115,6 +115,7 @@ Kopiere bei Bedarf `.env.example` nach `.env` und passe die Werte an:
 | `MONGODB_URL` | `mongodb://localhost:27017` | Verbindungs-URL zu MongoDB |
 | `MONGODB_DB` | `pflegerunde` | Datenbankname in MongoDB |
 | `FRONTEND_ORIGIN` | `http://localhost:5173` | Erlaubte Frontend-Origin(s) für CORS (kommagetrennt, kein `*`) |
+| `TRUST_PROXY` | `false` | Reverse-Proxy-Vertrauenseinstellung (`false` bei Direktzugriff, `1` hinter `nginx`/Proxy) |
 | `COOKIE_SECURE` | `auto` | Steuert das `Secure`-Cookie-Attribut (`auto` über `req.secure` / `X-Forwarded-Proto`, oder `true`/`false`) |
 | `SEED_DEMO` | `true` (dev) | Legt Demo-Daten bei leerer DB an (`false` für Produktion ohne Demo-Konten) |
 | `TZ` | `Europe/Berlin` | Server-Zeitzone für einheitliche Termin- und Wochentagsberechnung |
@@ -142,7 +143,7 @@ npm run dev
 
 ## REST-API-Übersicht
 
-Alle geschützten Routen nutzen ein `HttpOnly`-Session-Cookie (`pflegerunde_session`). Private API-Antworten senden `Cache-Control: no-store`; `201 Created`-Antworten setzen einen `Location`-Header. Fehlerantworten liefern JSON im Format `{ "error": "..." }`.
+Alle geschützten Routen nutzen ein `HttpOnly`-Session-Cookie (`pflegerunde_session`). Private API-Antworten (inklusive ausgelagerter Fotos) senden `Cache-Control: no-store`; `201 Created`-Antworten setzen einen `Location`-Header. Unverknüpfte Bild-Uploads laufen nach 15 Minuten automatisch per TTL ab und sind pro Liste begrenzt. Fehlerantworten liefern JSON im Format `{ "error": "..." }`.
 
 | Methode | Pfad | Auth / Rolle | Zweck | Statuscodes |
 |---|---|---|---|---|
@@ -156,13 +157,13 @@ Alle geschützten Routen nutzen ein `HttpOnly`-Session-Cookie (`pflegerunde_sess
 | `POST` | `/api/listen/beitreten` | Angemeldet | Bestehender Liste per Zugangscode atomar beitreten | `200`, `400`, `401`, `404`, `409`, `429` |
 | `PATCH` | `/api/listen/:listeId` | `admin` | Listenname, Beschreibung oder Code-Optionen ändern | `200`, `400`, `401`, `403`, `404` |
 | `DELETE` | `/api/listen/:listeId` | `admin` | Liste inklusive aller Einträge, Codes & Bilder löschen | `204`, `400`, `401`, `403`, `404` |
-| `POST` | `/api/listen/:listeId/bilder` | Listenmitglied | Standortfoto binär (JPEG/PNG/WebP, max. 1,5 MB) hochladen | `201`, `400`, `401`, `403`, `404`, `413`, `415` |
-| `GET` | `/api/bilder/:bildId` | Listenmitglied | Ausgelagertes Standortfoto privat abrufen | `200`, `400`, `401`, `403`, `404` |
+| `POST` | `/api/listen/:listeId/bilder` | Listenmitglied | Standortfoto binär (JPEG/PNG/WebP, max. 1,5 MB, mit Listen-Quote & 15-Min.-TTL) hochladen | `201`, `400`, `401`, `403`, `404`, `409`, `413`, `415`, `429` |
+| `GET` | `/api/bilder/:bildId` | Listenmitglied | Ausgelagertes Standortfoto privat (`no-store`) abrufen | `200`, `400`, `401`, `403`, `404` |
 | `POST` | `/api/listen/:listeId/eintraege` | Listenmitglied | Neuen Pflege-Eintrag anlegen | `201`, `400`, `401`, `403`, `404` |
 | `GET` | `/api/listen/:listeId/eintraege/:eintragId` | Listenmitglied | Einzelnen Pflege-Eintrag abrufen | `200`, `400`, `401`, `403`, `404` |
 | `PUT` | `/api/listen/:listeId/eintraege/:eintragId` | Listenmitglied | Pflege-Eintrag vollständig ersetzen (inkl. Status-Korrektur/Undo) | `200`, `400`, `401`, `403`, `404` |
 | `POST` | `/api/listen/:listeId/eintraege/:eintragId/erledigt` | Listenmitglied | Pflege-Eintrag als erledigt markieren | `200`, `400`, `401`, `403`, `404` |
-| `DELETE` | `/api/listen/:listeId/eintraege/:eintragId` | Listenmitglied | Pflege-Eintrag (und verwaistes Bild) löschen | `204`, `400`, `401`, `403`, `404` |
+| `DELETE` | `/api/listen/:listeId/eintraege/:eintragId` | Listenmitglied | Pflege-Eintrag (und verknüpftes Bild) löschen | `204`, `400`, `401`, `403`, `404` |
 | `POST` | `/api/listen/:listeId/codes` | `admin` | Kryptografischen Zugangscode generieren | `201`, `400`, `401`, `403`, `404` |
 | `DELETE` | `/api/listen/:listeId/codes/:codeId` | `admin` | Zugangscode löschen | `204`, `400`, `401`, `403`, `404` |
 | `PATCH` | `/api/listen/:listeId/mitglieder/:userId` | `admin` | Mitgliedsrolle zwischen `admin` und `mitglied` ändern | `200`, `400`, `401`, `403`, `404` |

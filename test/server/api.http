@@ -5,7 +5,7 @@
 ### 1. Health-Check (200 OK)
 GET {{baseUrl}}/api/health
 
-### 2. Geschuetzte Route ohne Sitzung (401 Unauthorized)
+### 2. Geschützte Route ohne Sitzung (401 Unauthorized)
 GET {{baseUrl}}/api/listen
 
 ### 3. Registrierung eines neuen Benutzers (201 Created, Location: /api/auth/me)
@@ -29,7 +29,7 @@ Content-Type: application/json
   "passwort": "SicherPassword1!"
 }
 
-### 5. Ungueltige Registrierung (400 Bad Request)
+### 5. Ungültige Registrierung (400 Bad Request)
 POST {{baseUrl}}/api/auth/register
 Content-Type: application/json
 
@@ -90,20 +90,20 @@ Content-Type: application/json
   }
 }
 
-### 12. Binaeren Bild-Upload testen (415 Unsupported Media Type bei SVG)
+### 12. Binären Bild-Upload testen (415 Unsupported Media Type bei SVG)
 POST {{baseUrl}}/api/listen/{{listeId}}/bilder
 Content-Type: image/svg+xml
 
 <svg xmlns="http://www.w3.org/2000/svg"></svg>
 
-### 13. Binaeren Bild-Upload anlegen (201 Created, Location: /api/bilder/...)
+### 13. Binären Bild-Upload anlegen (201 Created, Location: /api/bilder/...)
 # @name uploadBild
 POST {{baseUrl}}/api/listen/{{listeId}}/bilder
 Content-Type: image/png
 
 < ./dummy-bild.png
 
-### 14. Ausgelagertes Standortfoto privat abrufen (200 OK)
+### 14. Ausgelagertes Standortfoto privat abrufen (200 OK, Cache-Control: no-store)
 GET {{baseUrl}}{{uploadBild.response.body.url}}
 
 ### 15. Neuen Pflegeeintrag anlegen (201 Created)
@@ -115,7 +115,7 @@ Content-Type: application/json
   "name": "Kaktus Kurt",
   "kategorie": "pflanze",
   "standort": "Arbeitszimmer Fensterbank",
-  "aufgabe": "Nur wenig giessen",
+  "aufgabe": "Nur wenig gießen",
   "intervall": {
     "typ": "woechentlich",
     "uhrzeiten": ["10:00"],
@@ -130,7 +130,7 @@ GET {{baseUrl}}/api/listen/{{listeId}}/eintraege/{{eintragId}}
 ### 17. Unbekannten Pflegeeintrag abrufen (404 Not Found)
 GET {{baseUrl}}/api/listen/{{listeId}}/eintraege/eintrag-gibts-nicht
 
-### 18. Pflegeeintrag vollstaendig ersetzen / Status korrigieren (PUT, 200 OK)
+### 18. Pflegeeintrag vollständig ersetzen / Status korrigieren (PUT, 200 OK)
 PUT {{baseUrl}}/api/listen/{{listeId}}/eintraege/{{eintragId}}
 Content-Type: application/json
 
@@ -161,7 +161,7 @@ POST {{baseUrl}}/api/listen/{{listeId}}/codes
 ### 21. Zugangscode entfernen als Admin (204 No Content)
 DELETE {{baseUrl}}/api/listen/{{listeId}}/codes/{{neuerCode.response.body.id}}
 
-### 22. Liste ueber gueltigen Zugangscode beitreten (200 OK)
+### 22. Liste über gültigen Zugangscode beitreten (200 OK)
 POST {{baseUrl}}/api/listen/beitreten
 Content-Type: application/json
 
@@ -185,7 +185,7 @@ Content-Type: application/json
   "code": "XXXX-9999"
 }
 
-### 25. Mitgliedsrolle auf Admin uebertragen (200 OK)
+### 25. Mitgliedsrolle auf Admin übertragen (200 OK)
 PATCH {{baseUrl}}/api/listen/{{listeId}}/mitglieder/user-lisa
 Content-Type: application/json
 
@@ -193,7 +193,7 @@ Content-Type: application/json
   "rolle": "admin"
 }
 
-### 26. Mitgliedsrolle wieder zurueckstufen (200 OK)
+### 26. Mitgliedsrolle wieder zurückstufen (200 OK)
 PATCH {{baseUrl}}/api/listen/{{listeId}}/mitglieder/user-lisa
 Content-Type: application/json
 
@@ -201,13 +201,13 @@ Content-Type: application/json
   "rolle": "mitglied"
 }
 
-### 27. Pflegeeintrag loeschen (204 No Content)
+### 27. Pflegeeintrag löschen (204 No Content)
 DELETE {{baseUrl}}/api/listen/{{listeId}}/eintraege/{{neuerEintrag.response.body.id}}
 
-### 28. Eigene angelegte Liste vollstaendig loeschen als Admin (204 No Content)
+### 28. Eigene angelegte Liste vollständig löschen als Admin (204 No Content)
 DELETE {{baseUrl}}/api/listen/{{neueListe.response.body.id}}
 
-### 29. Einzigen Admin entfernen -> geschuetzt (400 Bad Request)
+### 29. Einzigen Admin entfernen -> geschützt (400 Bad Request)
 DELETE {{baseUrl}}/api/listen/{{listeId}}/mitglieder/user-max
 
 ### 30. Login als Mitglied Lisa (200 OK)
@@ -227,7 +227,7 @@ Content-Type: application/json
   "name": "Nicht erlaubt"
 }
 
-### 32. Liste loeschen als Nicht-Admin Lisa (403 Forbidden)
+### 32. Liste löschen als Nicht-Admin Lisa (403 Forbidden)
 DELETE {{baseUrl}}/api/listen/{{listeId}}
 
 ### 33. Zugangscode erstellen als Nicht-Admin Lisa (403 Forbidden)

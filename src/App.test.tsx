@@ -297,7 +297,7 @@ function erstelleMockFetch(optionen: MockServerOptionen = {}) {
       return jsonResponse(200, aktualisiert);
     }
 
-    // Liste aktualisieren / loeschen
+    // Liste aktualisieren / löschen
     const listeMatch = /^\/api\/listen\/([^/]+)$/.exec(path);
     if (method === 'PATCH' && listeMatch) {
       const listeId = decodeURIComponent(listeMatch[1]);
@@ -429,7 +429,7 @@ function erstelleMockFetch(optionen: MockServerOptionen = {}) {
       return jsonResponse(201, neuerCode);
     }
 
-    // Mitgliedsrolle aendern / Mitglied entfernen
+    // Mitgliedsrolle ändern / Mitglied entfernen
     const mitgliedMatch = /^\/api\/listen\/([^/]+)\/mitglieder\/([^/]+)$/.exec(path);
     if (method === 'PATCH' && mitgliedMatch) {
       const listeId = decodeURIComponent(mitgliedMatch[1]);
@@ -483,7 +483,7 @@ describe('PflegeRunde Frontend (API-Integration)', () => {
     vi.unstubAllGlobals();
   });
 
-  it('zeigt im abgemeldeten Zustand direkt die Anmeldeseite ohne unnoetigen Content-Type-Header bei GET', async () => {
+  it('zeigt im abgemeldeten Zustand direkt die Anmeldeseite ohne unnötigen Content-Type-Header bei GET', async () => {
     const { aufrufe } = erstelleMockFetch({ startBenutzer: null });
     render(<App />);
 
@@ -504,7 +504,7 @@ describe('PflegeRunde Frontend (API-Integration)', () => {
     expect(getAuthMe?.headers['content-type']).toBeUndefined();
   });
 
-  it('zeigt bei nicht erreichbarem Backend eine Fehlerkarte und laedt bei "Erneut versuchen" neu', async () => {
+  it('zeigt bei nicht erreichbarem Backend eine Fehlerkarte und lädt bei "Erneut versuchen" neu', async () => {
     const user = userEvent.setup();
     erstelleMockFetch({ startBenutzer: 'max', netzwerkFehlerAnzahl: 1 });
     render(<App />);
@@ -516,7 +516,7 @@ describe('PflegeRunde Frontend (API-Integration)', () => {
     expect(await screen.findByRole('button', { name: 'WG-Haushalt' })).toBeInTheDocument();
   });
 
-  it('meldet ueber Demo-Buttons per POST /api/auth/login an und setzt Content-Type gezielt nur bei Body', async () => {
+  it('meldet über Demo-Buttons per POST /api/auth/login an und setzt Content-Type gezielt nur bei Body', async () => {
     const user = userEvent.setup();
     const { aufrufe } = erstelleMockFetch({ startBenutzer: null });
     render(<App />);
@@ -550,7 +550,7 @@ describe('PflegeRunde Frontend (API-Integration)', () => {
     expect(within(h1).queryByRole('button')).not.toBeInTheDocument();
   });
 
-  it('unterstuetzt Erledigt-Markierung (POST), Rueckgaengig (PUT) und Touch-Wischgeste', async () => {
+  it('unterstützt Erledigt-Markierung (POST), Rückgängig (PUT) und Touch-Wischgeste', async () => {
     const user = userEvent.setup();
     const { aufrufe } = erstelleMockFetch({ startBenutzer: 'max' });
     render(<App />);
@@ -585,7 +585,7 @@ describe('PflegeRunde Frontend (API-Integration)', () => {
     ).toBeInTheDocument();
   });
 
-  it('laedt Fotos binaer ueber POST /bilder hoch und legt neuen Eintrag (POST) an', async () => {
+  it('lädt Fotos binär über POST /bilder hoch und legt neuen Eintrag (POST) an', async () => {
     const user = userEvent.setup();
     const { aufrufe } = erstelleMockFetch({ startBenutzer: 'max' });
     render(<App />);
@@ -593,7 +593,7 @@ describe('PflegeRunde Frontend (API-Integration)', () => {
     await user.click(await screen.findByRole('button', { name: 'Neuer Eintrag' }));
     expect(screen.getByRole('heading', { level: 1, name: 'Neuer Eintrag' })).toBeInTheDocument();
 
-    // Foto auswaehlen
+    // Foto auswählen
     const bildDatei = new File([new Uint8Array([0x89, 0x50, 0x4e, 0x47, 0x0d, 0x0a, 0x1a, 0x0a])], 'farn.png', {
       type: 'image/png',
     });
@@ -648,7 +648,7 @@ describe('PflegeRunde Frontend (API-Integration)', () => {
     expect((createAufruf?.body as { foto?: string })?.foto).toMatch(/^\/api\/bilder\/bild-/);
   });
 
-  it('prueft Rollenuebergabe, Listenloeschung und Admin-Schutz in ListenEinstellungen', async () => {
+  it('prüft Rollenübergabe, Listenlöschung und Admin-Schutz in ListenEinstellungen', async () => {
     const user = userEvent.setup();
     const { aufrufe } = erstelleMockFetch({ startBenutzer: 'max' });
     render(<App />);
@@ -664,7 +664,7 @@ describe('PflegeRunde Frontend (API-Integration)', () => {
     await user.click(screen.getByRole('button', { name: 'Speichern' }));
     expect(await screen.findByText('Listenname wurde gespeichert.')).toBeInTheDocument();
 
-    // Rollenuebergabe an Lisa
+    // Rollenübergabe an Lisa
     await user.click(screen.getByRole('button', { name: /Lisa zur Verwaltung machen/i }));
     expect(await screen.findByText(/Lisa hat jetzt die Rolle "Verwaltung"/i)).toBeInTheDocument();
     expect(
@@ -697,7 +697,7 @@ describe('PflegeRunde Frontend (API-Integration)', () => {
       expect(screen.queryByText('lisa@wg-koblenz.de')).not.toBeInTheDocument();
     });
 
-    // Liste dauerhaft loeschen -> Bestaetigungsdialog -> Zurueck zur verbleibenden Liste
+    // Liste dauerhaft löschen -> Bestätigungsdialog -> Zurück zur verbleibenden Liste
     await user.click(screen.getByRole('button', { name: 'Liste dauerhaft löschen' }));
     const loeschDialog = screen.getByRole('alertdialog');
     expect(loeschDialog).toHaveTextContent(/Liste wirklich löschen/i);
@@ -786,7 +786,7 @@ describe('PflegeRunde Frontend (API-Integration)', () => {
     );
   });
 
-  it('synchronisiert IntervallAuswahl bei extern geaenderten wert.uhrzeiten-Props', async () => {
+  it('synchronisiert IntervallAuswahl bei extern geänderten wert.uhrzeiten-Props', async () => {
     const user = userEvent.setup();
     const initial: IntervallConfig = {
       typ: 'taeglich',

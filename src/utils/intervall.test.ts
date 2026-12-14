@@ -81,7 +81,7 @@ function erzeugeStatusAbdeckungsFixture(jetzt: Date): PflegeEintrag[] {
 }
 
 describe('berechneAufgabenStatus', () => {
-  it('bleibt bei mehr als 10 Stunden Restzeit komplett gruen (im_plan)', () => {
+  it('bleibt bei mehr als 10 Stunden Restzeit komplett grün (im_plan)', () => {
     const eintrag = basisEintrag();
     const jetzt = new Date('2026-11-13T07:00:00'); // noch 11 Std. bis 18:00
     const status = berechneAufgabenStatus(eintrag, jetzt);
@@ -102,21 +102,21 @@ describe('berechneAufgabenStatus', () => {
     expect(status2h.gelbAnteil).toBeCloseTo(0.8, 2);
   });
 
-  it('wird bei Faelligkeit bis 15% des Intervalls gelb (faellig)', () => {
+  it('wird bei Fälligkeit bis 15% des Intervalls gelb (faellig)', () => {
     const eintrag = basisEintrag(); // Intervall 24h -> 15% sind 3.6h (3h 36m)
     const jetzt = new Date('2026-11-13T20:00:00'); // 2 Std. überfällig (< 3.6h)
     const status = berechneAufgabenStatus(eintrag, jetzt);
     expect(status.typ).toBe('faellig');
   });
 
-  it('wird bei mehr als 15% Ueberfaelligkeit rot (ueberfaellig)', () => {
+  it('wird bei mehr als 15% Überfälligkeit rot (ueberfaellig)', () => {
     const eintrag = basisEintrag(); // 15% von 24h = 3.6h
     const jetzt = new Date('2026-11-13T22:00:00'); // 4 Std. überfällig (> 3.6h)
     const status = berechneAufgabenStatus(eintrag, jetzt);
     expect(status.typ).toBe('ueberfaellig');
   });
 
-  it('beruecksichtigt bei benutzerdefinierten Tagen nur ausgewaehlte Wochentage', () => {
+  it('berücksichtigt bei benutzerdefinierten Tagen nur ausgewählte Wochentage', () => {
     // 2026-11-13 ist Freitag (Index 4). Nur Montag (0) und Mittwoch (2) aktiv.
     const eintrag = basisEintrag({
       intervall: {
@@ -134,7 +134,7 @@ describe('berechneAufgabenStatus', () => {
     expect(formatiereIntervallKurz(eintrag.intervall)).toBe('Mo, Mi (09:00 Uhr)');
   });
 
-  it('setzt woechentliche Aufgaben beim Erledigen sauber um eine Woche weiter', () => {
+  it('setzt wöchentliche Aufgaben beim Erledigen sauber um eine Woche weiter', () => {
     const eintrag = basisEintrag({
       intervall: {
         typ: 'woechentlich',

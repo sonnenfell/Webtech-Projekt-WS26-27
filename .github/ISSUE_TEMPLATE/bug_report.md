@@ -9,8 +9,8 @@ labels: bug
 Kurze Beschreibung, was passiert ist und was stattdessen erwartet wurde.
 
 ## Schritte zur Reproduktion
-1. Seite oder Ansicht oeffnen (z. B. Startseite, Listeneinstellungen)
-2. Aktion ausfuehren
+1. Seite oder Ansicht öffnen (z. B. Startseite, Listeneinstellungen)
+2. Aktion ausführen
 3. Beobachtetes Verhalten
 
 ## Umgebung
