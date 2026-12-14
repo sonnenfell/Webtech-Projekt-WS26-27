@@ -6,7 +6,7 @@ import {
   gueltigeCodesFiltern,
   istCodeGueltig,
   normalisiereCodeEingabe,
-} from './codes';
+} from '../../shared/codes';
 
 describe('Zugangscodes', () => {
   const basisCode: Zugangscode = {

@@ -13,11 +13,12 @@
     "moduleDetection": "force",
     "noEmit": true,
 
-    /* Linting */
+    /* Linting & Strictness */
+    "strict": true,
     "noUnusedLocals": true,
     "noUnusedParameters": true,
     "erasableSyntaxOnly": true,
     "noFallthroughCasesInSwitch": true
   },
-  "include": ["vite.config.ts", "server/**/*.ts", "test/server/**/*.ts"]
+  "include": ["vite.config.ts", "shared/**/*.ts", "server/**/*.ts", "test/server/**/*.ts"]
 }

@@ -1,5 +1,5 @@
 import { hashPasswort } from './auth.ts';
-import { formatiereUhrzeit, zuDeutschemWochentag } from './intervall.ts';
+import { formatiereUhrzeit, zuDeutschemWochentag } from '../shared/intervall.ts';
 import type { PflegeStore } from './store.ts';
 import type { BenutzerDokument, PflegeListeDokument } from './types.ts';
 

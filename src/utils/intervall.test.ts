@@ -6,7 +6,7 @@ import {
   formatiereUhrzeit,
   markiereEintragErledigt,
   zuDeutschemWochentag,
-} from './intervall';
+} from '../../shared/intervall';
 
 function basisEintrag(overrides: Partial<PflegeEintrag> = {}): PflegeEintrag {
   return {

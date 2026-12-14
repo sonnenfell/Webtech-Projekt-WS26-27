@@ -1,6 +1,6 @@
 import { useState } from 'react';
 import type { Benutzer } from '../types/pflege';
-import { normalisiereCodeEingabe } from '../utils/codes';
+import { normalisiereCodeEingabe } from '../../shared/codes';
 import { ZurueckButton } from './ZurueckButton';
 
 interface ListeBeitretenProps {
