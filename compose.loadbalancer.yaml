@@ -6,6 +6,11 @@ services:
       nginx:
         condition: service_started
 
+  mobile:
+    depends_on:
+      nginx:
+        condition: service_started
+
   api:
     ports: !reset []
     environment:

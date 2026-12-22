@@ -49,6 +49,32 @@ jobs:
       - name: Produktions-Build erstellen
         run: npm run build
 
+  mobile:
+    runs-on: ubuntu-latest
+
+    steps:
+      - name: Repository auschecken
+        uses: actions/checkout@v4
+
+      - name: Node.js einrichten
+        uses: actions/setup-node@v4
+        with:
+          node-version: 24
+          cache: npm
+          cache-dependency-path: mobile/package-lock.json
+
+      - name: Abhängigkeiten installieren (mobile)
+        working-directory: mobile
+        run: npm ci
+
+      - name: TypeScript-Typen prüfen (mobile)
+        working-directory: mobile
+        run: npx tsc --noEmit
+
+      - name: Web-Export prüfen (mobile)
+        working-directory: mobile
+        run: npx expo export --platform web
+
   docker:
     runs-on: ubuntu-latest
 
@@ -66,3 +92,6 @@ jobs:
 
       - name: Docker-Image für React-Frontend bauen
         run: docker build -f Dockerfile.frontend -t pflegerunde-frontend:ci .
+
+      - name: Docker-Image für mobile Web-Ansicht bauen
+        run: docker build -t pflegerunde-mobile:ci ./mobile
