@@ -1,4 +1,4 @@
-/** Intervall-, Fälligkeits- und Formatierungslogik für die mobile PflegeRunde-App (spiegelt shared/intervall.ts). */
+/** Intervall-, Fälligkeits- und Formatierungslogik für die mobile App (lokale Kopie von shared/intervall.ts für Expo/Metro). */
 import type { AufgabenStatus, IntervallConfig, PflegeEintrag } from './types';
 
 export const ZEHN_STUNDEN_MS = 10 * 60 * 60 * 1000;
@@ -7,7 +7,7 @@ export const WOCHENTAGE_KURZ = ['Mo', 'Di', 'Mi', 'Do', 'Fr', 'Sa', 'So'] as con
 export const ALLE_WOCHENTAGE = [0, 1, 2, 3, 4, 5, 6];
 export const UHRZEIT_MUSTER = /^([01]\d|2[0-3]):[0-5]\d$/;
 
-/** Wandelt Date.getDay() (0 = So) in 0 = Mo ... 6 = So um. */
+/** Rechnet Date.getDay() (0 = Sonntag) auf eine Montag-bis-Sonntag-Skala (0 bis 6) um. */
 export function zuDeutschemWochentag(datum: Date): number {
   return (datum.getDay() + 6) % 7;
 }
@@ -17,7 +17,7 @@ export function formatiereUhrzeit(stunde: number, minute: number): string {
   return `${String(stunde).padStart(2, '0')}:${String(minute).padStart(2, '0')}`;
 }
 
-/** Sortiert und bereinigt Uhrzeiten ("HH:MM"), max. 5 Stück, mindestens 1 Fallback. */
+/** Bereinigt und sortiert Uhrzeiten im Format "HH:MM" (maximal 5 Stück, mit "09:00" als Fallback). */
 export function normalisiereUhrzeiten(uhrzeiten: string[]): string[] {
   const gueltig = Array.from(
     new Set(

@@ -1,4 +1,4 @@
-# Optionales Compose-Override für horizontale Skalierung der Web API hinter nginx (Vorlesung 9 / Übung Woche 10).
+# Optionales Compose-Override, um mehrere Replikas der Web API hinter einem nginx-Load-Balancer zu betreiben.
 # Start: docker compose -f compose.yaml -f compose.loadbalancer.yaml up -d --build
 services:
   frontend:

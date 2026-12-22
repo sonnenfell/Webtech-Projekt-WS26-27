@@ -338,7 +338,7 @@ export class MongoPflegeStore implements PflegeStore {
       return { status: 'ok', liste: aktualisiert };
     }
 
-    // Bei Nebenläufigkeit (z. B. gleichzeitige Nutzung eines Einmalcodes) aktuellen Zustand prüfen
+    // Falls parallel eine andere Anfrage denselben Einmalcode verbraucht hat, aktuellen Zustand prüfen
     const aktuell = await this.findeListeDokumentNachId(liste.id);
     if (!aktuell) {
       return { status: 'nicht_gefunden' };
@@ -465,8 +465,7 @@ export class MongoPflegeStore implements PflegeStore {
     listeId: string,
     userId: string,
   ): Promise<MitgliedEntfernenErgebnis> {
-    // Atomarer Einzel-Update ohne Vorab-Read: Es müssen stets >= 2 Mitglieder und mindestens
-    // ein verbleibender anderer Admin in der Liste vorhanden sein.
+    // Einzelnes atomares Update ohne Vorab-Read: stellt sicher, dass mindestens zwei Mitglieder und ein weiterer Admin übrig bleiben.
     const res = await this.listenCol.updateOne(
       {
         id: listeId,

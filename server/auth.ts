@@ -11,7 +11,7 @@ export type CookieSecureModus = 'auto' | boolean;
 
 const SCRYPT_KEYLEN = 64;
 
-/** Gültiger Dummy-Hash (Zufallswert mit 16-Byte-Salt + 64-Byte-scrypt-Hash) gegen Timing-Seitenkanäle beim Login. */
+/** Fester Dummy-Hash (16-Byte-Salt und 64-Byte-scrypt-Hash) als Ziel bei unbekannten Konten, damit das Login keine Rückschlüsse über die Antwortzeit erlaubt. */
 export const DUMMY_PASSWORT_HASH =
   'd00168a9d8e3e515fd243761b73834cf:44732a32008c31797696921002f68517a7be4f7e385e56b29d456e85ce20a9cabf8f6edf67003456adc11d05eb58e6e5a6b39b4e586780fe3e741fd9c297c4c2';
 
@@ -55,7 +55,7 @@ export function erzeugeSessionToken(): string {
   return randomBytes(32).toString('hex');
 }
 
-/** Parst den HTTP-Cookie-Header ohne Prototype-Kollisionen (Object.create(null)). */
+/** Parst den HTTP-Cookie-Header in ein prototypfreies Objekt (Object.create(null)), um Prototype-Kollisionen auszuschließen. */
 export function parseCookies(cookieHeader: string | undefined): Record<string, string> {
   const ergebnis = Object.create(null) as Record<string, string>;
   if (!cookieHeader) return ergebnis;
@@ -95,7 +95,7 @@ export function extrahiereSessionToken(req: Request): string | null {
   return cookieToken && cookieToken.length <= 256 ? cookieToken : null;
 }
 
-/** Wertet COOKIE_SECURE ('true'/'1', 'false'/'0', sonst 'auto') für HTTP & HTTPS-Proxy aus. */
+/** Wertet COOKIE_SECURE ("true"/"1", "false"/"0" oder "auto") für direkten HTTP- und HTTPS-Proxy-Betrieb aus. */
 export function parseCookieSecureModus(rohWert: string | undefined): CookieSecureModus {
   const bereinigt = rohWert?.trim().toLowerCase();
   if (bereinigt === 'true' || bereinigt === '1') return true;
@@ -168,7 +168,7 @@ export function holeAngemeldetenBenutzer(res: Response): BenutzerOeffentlich {
 /**
  * Middleware-Factory zur Sitzungsprüfung:
  * - liest das Session-Token (Authorization: Bearer oder HttpOnly-Session-Cookie)
- * - prüft gültige, nicht abgelaufene Sitzung + zugehörigen Benutzer (ohne passwortHash)
+ * - prüft, ob die Sitzung gültig und nicht abgelaufen ist und lädt das zugehörige Konto (ohne passwortHash)
  * - setzt res.locals.benutzer und res.locals.sessionToken
  * - antwortet bei fehlender oder ungültiger Sitzung mit 401
  */

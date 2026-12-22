@@ -14,7 +14,7 @@ export interface AppOptionen {
   allowedOrigins?: string[];
   /** Protokolliert eingehende HTTP-Anfragen (Standard: aktiv außerhalb von Tests). */
   logRequests?: boolean;
-  /** Reverse-Proxy-Vertrauenseinstellung (Standard: false bzw. TRUST_PROXY). */
+  /** Vertrauenseinstellung für einen Reverse-Proxy (Standard: false bzw. TRUST_PROXY). */
   trustProxy?: boolean | number | string;
   /** Steuerung des Secure-Attributs für Session-Cookies ("auto" prüft req.secure). */
   cookieSecure?: CookieSecureModus;
@@ -25,7 +25,7 @@ export interface AppOptionen {
 const STANDARD_ORIGINS = ['http://localhost:5173', 'http://localhost:8081'];
 const ZUSTANDSAENDERNDE_METHODEN = new Set(['POST', 'PUT', 'PATCH', 'DELETE']);
 
-/** Parst TRUST_PROXY ("false"/"0", "true", positive Hop-Anzahl oder Proxy-Bereich), Standard: false. */
+/** Parst TRUST_PROXY ("false"/"0", "true", positive Hop-Anzahl oder Proxy-Adresse). Bei leerem Wert gilt false. */
 export function parseTrustProxy(rohWert: string | undefined): boolean | number | string {
   const bereinigt = rohWert?.trim();
   if (!bereinigt) return false;
@@ -39,7 +39,7 @@ export function parseTrustProxy(rohWert: string | undefined): boolean | number |
   return bereinigt;
 }
 
-// Bei credentials: true verweigern Browser ein Wildcard-Origin ("*"); "*" wird daher konsequent verworfen.
+// Browser lehnen ein Wildcard-Origin ("*") bei credentials: true ab, daher wird "*" verworfen.
 function normalisiereErlaubteOrigins(eintraege: string[]): string[] {
   const origins = eintraege
     .map((eintrag) => eintrag.trim())
@@ -59,7 +59,7 @@ export function createApp(store: PflegeStore, options: AppOptionen = {}): Expres
   app.disable('x-powered-by');
   app.set('trust proxy', options.trustProxy ?? parseTrustProxy(process.env.TRUST_PROXY));
 
-  // Globale Sicherheitsheader für alle API-Antworten
+  // Sicherheitsheader für alle API-Antworten
   app.use((_req, res, next) => {
     res.setHeader('X-Content-Type-Options', 'nosniff');
     res.setHeader('X-Frame-Options', 'DENY');
@@ -89,7 +89,7 @@ export function createApp(store: PflegeStore, options: AppOptionen = {}): Expres
     }),
   );
 
-  // CSRF-Origin-Schutz: cors() unterdrückt nur Response-Header; fremde Origins werden bei Schreibzugriffen aktiv geblockt.
+  // Zusätzlicher CSRF-Origin-Schutz: cors() lässt Antwort-Header weg, stoppt die Anfrage allein aber nicht. Fremde Origins werden bei Schreibzugriffen daher direkt mit 403 blockiert.
   app.use((req, res, next) => {
     const origin = req.headers.origin;
     if (
@@ -130,14 +130,14 @@ export function createApp(store: PflegeStore, options: AppOptionen = {}): Expres
   app.use('/api/listen', erstelleListenRouter(store, { rateLimit: options.rateLimit }));
   app.use('/api/bilder', erstelleBilderRouter(store));
 
-  // 404-Fallback für unbekannte API-Endpunkte (Express 5 kompatibel ohne Wildcard-Pfad)
+  // Unbekannte API-Pfade mit 404 beantworten (ohne Wildcard-Syntax für Express 5)
   app.use('/api', (_req, res) => {
     res.status(404).json({ error: 'API-Endpunkt nicht gefunden.' });
   });
 
-  // Zentraler Error-Handler (JSON-Syntaxfehler, PayloadTooLarge und unerwartete Fehler)
+  // Zentrale Fehlerbehandlung für zu große Payloads, defektes JSON und unerwartete Serverfehler
   app.use((err: unknown, _req: Request, res: Response, next: NextFunction) => {
-    // 4. Parameter ist für Express zur Erkennung als Error-Middleware zwingend erforderlich.
+    // Express erkennt eine Fehler-Middleware erst anhand von vier Parametern, daher bleibt next in der Signatur.
     void next;
 
     if (typeof err === 'object' && err !== null) {

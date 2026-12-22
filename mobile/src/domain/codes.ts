@@ -1,4 +1,4 @@
-/** Zugangscode-Normalisierung und Gültigkeitsprüfung für die mobile PflegeRunde-App (spiegelt shared/codes.ts). */
+/** Zugangscode-Normalisierung und Gültigkeitsprüfung für die mobile App (lokale Kopie von shared/codes.ts für Expo/Metro). */
 import type { CodeEinstellungen, Zugangscode } from './types';
 
 export const CODE_GUELTIGKEIT_24H_MS = 24 * 60 * 60 * 1000;

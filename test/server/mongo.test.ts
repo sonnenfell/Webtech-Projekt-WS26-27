@@ -119,7 +119,6 @@ describe('PflegeRunde MongoDB-Integrationstest', () => {
   it('persistiert Listen, ausgelagerte binäre Bilder, atomare Updates und Kaskadenlöschung in MongoDB', async () => {
     const cookie = await anmelden('max@wg-koblenz.de');
 
-    // Neue Liste anlegen
     const listeRes = await fetch(`${baseUrl}/api/listen`, {
       method: 'POST',
       headers: { 'Content-Type': 'application/json', Cookie: cookie },
@@ -129,7 +128,6 @@ describe('PflegeRunde MongoDB-Integrationstest', () => {
     const liste = (await listeRes.json()) as PflegeListeAntwort;
     expect(liste).not.toHaveProperty('_id');
 
-    // Binäres Bild in Collection "bilder" hochladen
     const bildUploadRes = await fetch(`${baseUrl}/api/listen/${liste.id}/bilder`, {
       method: 'POST',
       headers: { 'Content-Type': 'image/png', Cookie: cookie },
@@ -138,7 +136,6 @@ describe('PflegeRunde MongoDB-Integrationstest', () => {
     expect(bildUploadRes.status).toBe(201);
     const bild = (await bildUploadRes.json()) as BildUploadAntwort;
 
-    // Eintrag mit Bildreferenz anlegen
     const eintragRes = await fetch(`${baseUrl}/api/listen/${liste.id}/eintraege`, {
       method: 'POST',
       headers: { 'Content-Type': 'application/json', Cookie: cookie },
@@ -154,7 +151,6 @@ describe('PflegeRunde MongoDB-Integrationstest', () => {
     expect(eintragRes.status).toBe(201);
     const eintrag = (await eintragRes.json()) as PflegeEintrag;
 
-    // Als erledigt markieren
     const erledigtRes = await fetch(
       `${baseUrl}/api/listen/${liste.id}/eintraege/${eintrag.id}/erledigt`,
       { method: 'POST', headers: { Cookie: cookie } },
@@ -162,7 +158,7 @@ describe('PflegeRunde MongoDB-Integrationstest', () => {
     expect(erledigtRes.status).toBe(200);
     const erledigt = (await erledigtRes.json()) as PflegeEintrag;
 
-    // Direkt aus MongoDB neu lesen und Persistenz verifizieren
+    // Direkt aus MongoDB neu lesen, um die echte Persistenz zu prüfen
     const neuGelesen = await store.findeListeDokumentNachId(liste.id);
     expect(neuGelesen).not.toBeNull();
     expect(neuGelesen?.name).toBe('Mongo-Testliste');
@@ -176,7 +172,7 @@ describe('PflegeRunde MongoDB-Integrationstest', () => {
     expect(gespeichertesBild?.eintragId).toBe(eintrag.id);
     expect(gespeichertesBild?.laeuftAbAm).toBeUndefined();
 
-    // Liste per DELETE löschen -> entfernt Liste und verknüpftes Bild kaskadierend
+    // Beim Löschen der Liste wird das verknüpfte Bild kaskadierend mit entfernt
     const deleteRes = await fetch(`${baseUrl}/api/listen/${liste.id}`, {
       method: 'DELETE',
       headers: { Cookie: cookie },
@@ -248,7 +244,7 @@ describe('PflegeRunde MongoDB-Integrationstest', () => {
       );
       expect(befoerdernRes.status).toBe(200);
 
-      // Paralleles Herabstufen beider Admins: genau einer muss scheitern (400)
+      // Paralleles Herabstufen beider Admins: genau einer muss scheitern (400 oder 403)
       const [demoteMax, demoteLisa] = await Promise.all([
         fetch(`${baseUrl}/api/listen/${liste.id}/mitglieder/user-max`, {
           method: 'PATCH',
@@ -522,8 +518,8 @@ describe('PflegeRunde MongoDB-Integrationstest', () => {
       expect(angelegtRes.status).toBe(201);
       const eintrag = (await angelegtRes.json()) as { id: string };
 
-      // Deterministische Barriere in bindeBildAnEintrag (zwischen Read und CAS-Update):
-      // erzwingt echte Überlappung, sodass beide PUT-Anfragen dasselbe Ausgangsfoto sehen.
+      // Hält die beiden PUT-Anfragen vor bindeBildAnEintrag kurz zusammen,
+      // damit beide sicher dasselbe Ausgangsfoto lesen und um den CAS-Update konkurrieren.
       let barriereAktiv = true;
       let ankoemmlinge = 0;
       let barriereFreigeben: (() => void) | undefined;
@@ -596,7 +592,7 @@ describe('PflegeRunde MongoDB-Integrationstest', () => {
         const gewinnerBild = putB.status === 200 ? bildB : bildC;
         const verliererBild = putB.status === 200 ? bildC : bildB;
 
-        // Gewinner-Foto bleibt abrufbar, altes Foto A und Verlierer-Foto wurden sauber bereinigt.
+        // Nur das Gewinner-Foto bleibt abrufbar; das alte Foto A und das Verlierer-Foto wurden gelöscht.
         expect(
           (await fetch(`${baseUrl}${gewinnerBild.url}`, { headers: { Cookie: cookie } })).status,
         ).toBe(200);

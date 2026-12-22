@@ -1,4 +1,4 @@
-/** Rollenbasierte Listeneinstellungen: Name, Mitglieder/Rollen, Zugangscodes (Clipboard) und Löschen/Verlassen. */
+/** Rollenbasierte Listeneinstellungen für Listenname, Mitgliederverwaltung, Zugangscodes sowie Löschen und Verlassen. */
 import MaterialCommunityIcons from '@expo/vector-icons/MaterialCommunityIcons';
 import * as Clipboard from 'expo-clipboard';
 import { Redirect, useRouter } from 'expo-router';

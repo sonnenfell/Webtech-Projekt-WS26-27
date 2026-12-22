@@ -31,7 +31,7 @@ export function BestaetigungsDialog({
     const vorherigerFokus = document.activeElement as HTMLElement | null;
     const alterOverflow = document.body.style.overflow;
     document.body.style.overflow = 'hidden';
-    // Sicherheitsprinzip: Fokus auf die sichere "Abbrechen"-Aktion setzen
+    // Fokus bewusst auf "Abbrechen" setzen, damit ein versehentliches Enter nichts löscht
     abbrechenRef.current?.focus();
 
     return () => {

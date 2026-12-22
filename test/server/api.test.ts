@@ -508,7 +508,7 @@ describe('PflegeRunde Web-API (In-Memory)', () => {
         'clara@beispiel.de',
       );
 
-      // Doppelte E-Mail -> 409
+      // Eine zweite Registrierung mit derselben E-Mail-Adresse liefert 409
       const doppelt = await fetch(`${baseUrl}/api/auth/register`, {
         method: 'POST',
         headers: { 'Content-Type': 'application/json' },
@@ -520,7 +520,7 @@ describe('PflegeRunde Web-API (In-Memory)', () => {
       });
       expect(doppelt.status).toBe(409);
 
-      // Logout -> 204 & Sitzung ungültig
+      // Nach dem Abmelden (204) ist dieselbe Sitzung sofort ungültig
       const logout = await fetch(`${baseUrl}/api/auth/logout`, {
         method: 'POST',
         headers: { Cookie: cookie },
@@ -708,7 +708,7 @@ describe('PflegeRunde Web-API (In-Memory)', () => {
       });
       expect(wg.zugangscodes).toHaveLength(1);
 
-      // Max ist im Büro nur Mitglied -> keine Zugangscodes sichtbar
+      // Max ist in der Büro-Liste nur Mitglied und darf daher keine Zugangscodes sehen
       const buero = maxListen.find((l) => l.id === 'liste-buero')!;
       expect(buero.zugangscodes).toEqual([]);
     });
@@ -728,7 +728,7 @@ describe('PflegeRunde Web-API (In-Memory)', () => {
       expect(neueListe.name).toBe('Balkon-Oase');
       expect(neueListe.mitglieder[0].rolle).toBe('admin');
 
-      // Location-Header direkt per GET auflösbar -> 200 + no-store
+      // Der Location-Header lässt sich direkt per GET abrufen (200 mit Cache-Control: no-store)
       const getNeu = await fetch(`${baseUrl}${listeLocation}`, {
         headers: { Cookie: lisaCookie },
       });
@@ -736,7 +736,7 @@ describe('PflegeRunde Web-API (In-Memory)', () => {
       expect(getNeu.headers.get('cache-control')).toBe('no-store');
       expect(await getNeu.json()).toEqual(neueListe);
 
-      // Unangemeldet -> 401, Fremde -> 403, Mitglied sieht keine Zugangscodes, Admin schon
+      // Zugriffsprüfung: ohne Sitzung 401, Fremde 403; Mitglieder sehen keine Zugangscodes, Admins schon
       expect((await fetch(`${baseUrl}/api/listen/liste-wg-haushalt`)).status).toBe(401);
       expect(
         (await fetch(`${baseUrl}/api/listen/liste-wg-haushalt`, { headers: { Cookie: petraCookie } }))
@@ -748,7 +748,7 @@ describe('PflegeRunde Web-API (In-Memory)', () => {
       expect(getWgAlsLisa.status).toBe(200);
       expect(((await getWgAlsLisa.json()) as PflegeListeAntwort).zugangscodes).toEqual([]);
 
-      // Lisa ist in WG-Haushalt nur Mitglied -> 403 bei PATCH und DELETE
+      // Als normales Mitglied erhält Lisa beim Ändern oder Löschen der Liste 403
       const verboten = await fetch(`${baseUrl}/api/listen/liste-wg-haushalt`, {
         method: 'PATCH',
         headers: { 'Content-Type': 'application/json', Cookie: lisaCookie },
@@ -762,7 +762,7 @@ describe('PflegeRunde Web-API (In-Memory)', () => {
       });
       expect(delVerboten.status).toBe(403);
 
-      // Admin Max darf Liste inkl. Codes per GET lesen und PATCH ausführen -> 200
+      // Als Admin darf Max die Liste samt Zugangscodes lesen und per PATCH aktualisieren
       const maxCookie = await anmeldenAls('Max');
       const getWgAlsMax = await fetch(`${baseUrl}/api/listen/liste-wg-haushalt`, {
         headers: { Cookie: maxCookie },
@@ -785,7 +785,7 @@ describe('PflegeRunde Web-API (In-Memory)', () => {
       expect(gepatcht.name).toBe('WG Koblenz Neu');
       expect(gepatcht.codeEinstellungen).toEqual({ einmalig: true, begrenztAuf24h: false });
 
-      // Lisa darf ihre eigene neue Liste wieder löschen -> 204, danach GET -> 404
+      // Lisa darf ihre eigene Liste löschen (204); ein anschließendes GET liefert 404
       const okDelete = await fetch(`${baseUrl}/api/listen/${neueListe.id}`, {
         method: 'DELETE',
         headers: { Cookie: lisaCookie },
@@ -796,7 +796,7 @@ describe('PflegeRunde Web-API (In-Memory)', () => {
         (await fetch(`${baseUrl}${listeLocation}`, { headers: { Cookie: lisaCookie } })).status,
       ).toBe(404);
 
-      // Unbekannte Liste -> 404, ungültige ID -> 400 (für GET & PATCH)
+      // Unbekannte Listen liefern 404, syntaktisch ungültige IDs liefern 400 (bei GET und PATCH)
       expect(
         (await fetch(`${baseUrl}/api/listen/gibts-nicht`, { headers: { Cookie: maxCookie } }))
           .status,
@@ -834,7 +834,7 @@ describe('PflegeRunde Web-API (In-Memory)', () => {
       const lisaCookie = await anmeldenAls('Lisa');
       const petraCookie = await anmeldenAls('Petra');
 
-      // SVG wird als 415 abgewiesen
+      // SVG-Uploads werden als nicht unterstütztes Format (415) abgelehnt
       const svgRes = await fetch(`${baseUrl}/api/listen/liste-wg-haushalt/bilder`, {
         method: 'POST',
         headers: { 'Content-Type': 'image/svg+xml', Cookie: maxCookie },
@@ -842,7 +842,7 @@ describe('PflegeRunde Web-API (In-Memory)', () => {
       });
       expect(svgRes.status).toBe(415);
 
-      // Falsche Magic Bytes unter image/png -> 400
+      // Eine Datei ohne gültige PNG-Magic-Bytes wird mit 400 abgewiesen
       const fakePng = await fetch(`${baseUrl}/api/listen/liste-wg-haushalt/bilder`, {
         method: 'POST',
         headers: { 'Content-Type': 'image/png', Cookie: maxCookie },
@@ -850,7 +850,7 @@ describe('PflegeRunde Web-API (In-Memory)', () => {
       });
       expect(fakePng.status).toBe(400);
 
-      // Base64-Data-URL im Eintrags-JSON wird abgelehnt -> 400
+      // Inline-Base64-Bilder im JSON-Body sind nicht erlaubt (400)
       const base64Abgelehnt = await fetch(`${baseUrl}/api/listen/liste-wg-haushalt/eintraege`, {
         method: 'POST',
         headers: { 'Content-Type': 'application/json', Cookie: maxCookie },
@@ -865,7 +865,7 @@ describe('PflegeRunde Web-API (In-Memory)', () => {
       });
       expect(base64Abgelehnt.status).toBe(400);
 
-      // Gültiger PNG-Upload -> 201 + Location
+      // Gültiges PNG wird mit 201 und passendem Location-Header gespeichert
       const uploadRes = await fetch(`${baseUrl}/api/listen/liste-wg-haushalt/bilder`, {
         method: 'POST',
         headers: { 'Content-Type': 'image/png', Cookie: lisaCookie },
@@ -877,7 +877,7 @@ describe('PflegeRunde Web-API (In-Memory)', () => {
       expect(hochgeladen.url).toBe(`/api/bilder/${hochgeladen.id}`);
       expect(uploadRes.headers.get('location')).toBe(hochgeladen.url);
 
-      // Listenmitglied Lisa darf Bild abrufen (strict no-store gegen Cache-Nachlauf nach Logout/Löschung)
+      // Listenmitglied Lisa darf das Foto abrufen; no-store verhindert veraltete Kopien nach Logout oder Löschung
       const getOk = await fetch(`${baseUrl}${hochgeladen.url}`, { headers: { Cookie: lisaCookie } });
       expect(getOk.status).toBe(200);
       expect(getOk.headers.get('content-type')).toContain('image/png');
@@ -885,7 +885,7 @@ describe('PflegeRunde Web-API (In-Memory)', () => {
       expect(getOk.headers.get('x-content-type-options')).toBe('nosniff');
       expect(Buffer.from(await getOk.arrayBuffer())).toEqual(PNG_TEST_BYTES);
 
-      // Fremde Nutzerin Petra erhält 403
+      // Nicht-Mitglieder wie Petra erhalten beim Bildabruf 403
       const getFremd = await fetch(`${baseUrl}${hochgeladen.url}`, { headers: { Cookie: petraCookie } });
       expect(getFremd.status).toBe(403);
 
@@ -920,7 +920,7 @@ describe('PflegeRunde Web-API (In-Memory)', () => {
       expect(erstelltRes.status).toBe(201);
       const eintrag = (await erstelltRes.json()) as PflegeEintrag;
 
-      // Dasselbe Bild darf nicht von einem zweiten Eintrag derselben Liste beansprucht werden -> 400
+      // Ein bereits verknüpftes Bild darf nicht an einen zweiten Eintrag gebunden werden (400)
       const zweitVerwendung = await fetch(`${baseUrl}/api/listen/liste-wg-haushalt/eintraege`, {
         method: 'POST',
         headers: { 'Content-Type': 'application/json', Cookie: maxCookie },
@@ -935,7 +935,7 @@ describe('PflegeRunde Web-API (In-Memory)', () => {
       });
       expect(zweitVerwendung.status).toBe(400);
 
-      // Erneutes PUT desselben Eintrags mit unverändertem eigenem Bild bleibt erfolgreich -> 200
+      // Ein erneutes PUT desselben Eintrags mit seinem bisherigen Bild bleibt erfolgreich (200)
       const putGleichesBild = await fetch(
         `${baseUrl}/api/listen/liste-wg-haushalt/eintraege/${eintrag.id}`,
         {
@@ -953,7 +953,7 @@ describe('PflegeRunde Web-API (In-Memory)', () => {
       );
       expect(putGleichesBild.status).toBe(200);
 
-      // Zweites JPEG-Bild hochladen und per PUT austauschen -> erstes Bild wird gelöscht
+      // Wird das Bild per PUT durch ein neues JPEG ersetzt, entfernt der Server das alte Bild automatisch
       const upload2Res = await fetch(`${baseUrl}/api/listen/liste-wg-haushalt/bilder`, {
         method: 'POST',
         headers: { 'Content-Type': 'image/jpeg', Cookie: maxCookie },
@@ -993,7 +993,7 @@ describe('PflegeRunde Web-API (In-Memory)', () => {
     it('begrenzt unverknüpfte Bild-Uploads pro Liste (429) und lehnt abgelaufene Uploads ab', async () => {
       const maxCookie = await anmeldenAls('Max');
 
-      // Abgelaufener Upload direkt im Store -> 404 beim Abruf, 400 beim Verknüpfen
+      // Ein abgelaufener Upload liefert beim Abruf 404 und lässt sich nicht mehr verknüpfen (400)
       await store.erstelleBild({
         id: 'bild-abgelaufen',
         listeId: 'liste-wg-haushalt',
@@ -1023,7 +1023,7 @@ describe('PflegeRunde Web-API (In-Memory)', () => {
       });
       expect(postAbgelaufen.status).toBe(400);
 
-      // Limit für unverknüpfte Uploads ausschöpfen -> 11. Upload liefert 429
+      // Sobald das Limit unverknüpfter Uploads erreicht ist, wird der nächste mit 429 abgewiesen
       for (let i = 0; i < MAX_UNVERKNUEPFTE_BILDER_PRO_LISTE; i += 1) {
         const res = await fetch(`${baseUrl}/api/listen/liste-wg-haushalt/bilder`, {
           method: 'POST',
@@ -1081,14 +1081,14 @@ describe('PflegeRunde Web-API (In-Memory)', () => {
       expect(eintrag.id).toMatch(/^eintrag-/);
       expect(eintrag.zuletztErledigtVon).toBe('Lisa');
 
-      // Lesen
+      // Neu angelegten Eintrag direkt einzeln abrufen
       const getRes = await fetch(
         `${baseUrl}/api/listen/liste-wg-haushalt/eintraege/${eintrag.id}`,
         { headers: { Cookie: lisaCookie } },
       );
       expect(getRes.status).toBe(200);
 
-      // Als erledigt markieren (Balkon-Tomaten ist in ~3.5h fällig -> setzt abgedecktBis)
+      // Da die Balkon-Tomaten bald fällig sind, setzt das Erledigen automatisch abgedecktBis
       const erledigtRes = await fetch(
         `${baseUrl}/api/listen/liste-wg-haushalt/eintraege/eintrag-tomaten/erledigt`,
         { method: 'POST', headers: { Cookie: lisaCookie } },
@@ -1146,7 +1146,7 @@ describe('PflegeRunde Web-API (In-Memory)', () => {
       expect(ersetzt.abgedecktBis).toBeUndefined();
       expect(ersetzt.zuletztErledigtVon).toBe('Max');
 
-      // Löschen -> 204, danach 404
+      // Nach dem Löschen (204) liefert ein weiterer GET-Abruf 404
       const delRes = await fetch(
         `${baseUrl}/api/listen/liste-wg-haushalt/eintraege/${eintrag.id}`,
         { method: 'DELETE', headers: { Cookie: lisaCookie } },
@@ -1223,7 +1223,7 @@ describe('PflegeRunde Web-API (In-Memory)', () => {
       expect(codeLocation).toBe(`/api/listen/liste-wg-haushalt/codes/${neuerCode.id}`);
       expect(neuerCode.code).toMatch(/^[A-Z2-9]{4}-[A-Z2-9]{4}$/);
 
-      // GET auf Location-Header liefert für Admin 200 + no-store, für Mitglied/Fremde 403
+      // Der Location-Header liefert für Admins 200 mit no-store, für Mitglieder und Fremde 403
       const getCodeAdmin = await fetch(`${baseUrl}${codeLocation}`, {
         headers: { Cookie: maxCookie },
       });
@@ -1302,7 +1302,7 @@ describe('PflegeRunde Web-API (In-Memory)', () => {
         ).status,
       ).toBe(409);
 
-      // 24h abgelaufener Code -> 400
+      // Ein nach 24 Stunden abgelaufener Zugangscode wird mit 400 abgelehnt
       await store.fuegeCodeHinzu('liste-wg-haushalt', {
         id: 'code-alt',
         code: 'ALT1-2345',
@@ -1324,7 +1324,7 @@ describe('PflegeRunde Web-API (In-Memory)', () => {
       const maxCookie = await anmeldenAls('Max');
       const lisaCookie = await anmeldenAls('Lisa');
 
-      // Lisa (Mitglied) darf weder Max entfernen noch Rollen ändern -> 403
+      // Als normales Mitglied darf Lisa weder Max entfernen noch Rollen ändern (403)
       expect(
         (
           await fetch(`${baseUrl}/api/listen/liste-wg-haushalt/mitglieder/user-max`, {
@@ -1344,7 +1344,7 @@ describe('PflegeRunde Web-API (In-Memory)', () => {
         ).status,
       ).toBe(403);
 
-      // Max (einziger Admin bei 2 Mitgliedern) darf sich weder entfernen noch herabstufen -> 400
+      // Als einziger Admin einer Liste mit zwei Mitgliedern darf Max sich weder entfernen noch herabstufen (400)
       expect(
         (
           await fetch(`${baseUrl}/api/listen/liste-wg-haushalt/mitglieder/user-max`, {
@@ -1364,7 +1364,7 @@ describe('PflegeRunde Web-API (In-Memory)', () => {
         ).status,
       ).toBe(400);
 
-      // Admin-Übergabe an Lisa -> 200
+      // Admin-Rolle zunächst an Lisa übergeben
       const befoerdern = await fetch(
         `${baseUrl}/api/listen/liste-wg-haushalt/mitglieder/user-lisa`,
         {
@@ -1377,7 +1377,7 @@ describe('PflegeRunde Web-API (In-Memory)', () => {
       const wgMitZweiAdmins = (await befoerdern.json()) as PflegeListeAntwort;
       expect(wgMitZweiAdmins.mitglieder.find((m) => m.userId === 'user-lisa')?.rolle).toBe('admin');
 
-      // Jetzt darf Max sich selbst entfernen (Liste verlassen) -> 204
+      // Danach kann Max die Liste selbst verlassen (204)
       expect(
         (
           await fetch(`${baseUrl}/api/listen/liste-wg-haushalt/mitglieder/user-max`, {
@@ -1387,7 +1387,7 @@ describe('PflegeRunde Web-API (In-Memory)', () => {
         ).status,
       ).toBe(204);
 
-      // Lisa ist jetzt letztes Mitglied -> darf nicht entfernt werden -> 400 (Liste löschen stattdessen möglich)
+      // Als letztes verbleibendes Mitglied kann Lisa sich nicht entfernen (400); stattdessen muss die Liste gelöscht werden
       expect(
         (
           await fetch(`${baseUrl}/api/listen/liste-wg-haushalt/mitglieder/user-lisa`, {
@@ -1397,7 +1397,7 @@ describe('PflegeRunde Web-API (In-Memory)', () => {
         ).status,
       ).toBe(400);
 
-      // Unbekanntes Mitglied -> 404
+      // Das Entfernen eines unbekannten Mitglieds liefert 404
       expect(
         (
           await fetch(`${baseUrl}/api/listen/liste-wg-haushalt/mitglieder/user-unbekannt`, {

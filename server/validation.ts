@@ -115,7 +115,7 @@ export function validiereRegistrierung(body: unknown): ValidierungsErgebnis<Regi
   return { ok: true, wert: { name, email, passwort: body.passwort } };
 }
 
-/** Validiert Anmeldedaten (akzeptiert kennung oder email als Fallback). */
+/** Validiert Anmeldedaten und akzeptiert neben "kennung" auch "email" als Fallback. */
 export function validiereLogin(body: unknown): ValidierungsErgebnis<LoginInput> {
   if (!istObjekt(body)) {
     return { ok: false, fehler: 'Ungültiger Anfragekörper.' };

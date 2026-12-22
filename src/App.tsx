@@ -14,7 +14,7 @@ import styles from './App.module.css';
 
 /**
  * Zentrale Anwendungskomponente für PflegeRunde.
- * Orchestriert Lade-/Fehlerzustände, Authentifizierung, Routing und Ansichten.
+ * Verbindet Lade- und Fehlerzustände, Anmeldung, Routing und die einzelnen Ansichten.
  */
 export function App() {
   const daten = usePflegeDaten();

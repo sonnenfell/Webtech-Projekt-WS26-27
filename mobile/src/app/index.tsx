@@ -1,4 +1,4 @@
-/** Startseite der mobilen App: aktive Pflegeliste, Listenwechsel, Fortschrittsringe und Fehler-Retry. */
+/** Startseite der mobilen App mit aktiver Pflegeliste, Listenwechsel, Fortschrittsringen und Retry bei Verbindungsfehlern. */
 import MaterialCommunityIcons from '@expo/vector-icons/MaterialCommunityIcons';
 import { Redirect, Stack, useFocusEffect, useRouter } from 'expo-router';
 import { useCallback, useRef, useState } from 'react';
@@ -46,7 +46,7 @@ export default function StartseiteScreen() {
 
   useFocusEffect(
     useCallback(() => {
-      // Beim ersten Mount erledigt initialLaden bereits den Abruf; bei späteren Fokus-Wechseln frisch laden
+      // Beim ersten Öffnen lädt initialLaden die Daten bereits; bei jeder Rückkehr auf den Screen aktualisieren wir frisch
       if (ersterFokus.current) {
         ersterFokus.current = false;
         return;
@@ -66,7 +66,7 @@ export default function StartseiteScreen() {
     );
   }
 
-  // Bei Verbindungsfehler ohne bestehende Anmeldung direkten Retry anbieten (Woche 12 Schritt 6)
+  // Wenn die API beim Start nicht erreichbar ist, direkt einen Retry-Hinweis statt der Anmeldeseite zeigen
   if (!benutzer && ladeFehler !== '') {
     return (
       <View style={styles.zentriert}>

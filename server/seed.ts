@@ -53,7 +53,7 @@ export function erzeugeBeispielListen(jetzt: Date = new Date()): PflegeListeDoku
   const stdMs = 60 * 60 * 1000;
   const tagMs = 24 * stdMs;
 
-  // Katze Minka: 2x täglich, vor ~2 Std. gefüttert, nächster Termin in ~12 Std. (> 10 Std. -> grün)
+  // Katze Minka: zweimal täglich, vor etwa 2 Stunden gefüttert; der nächste Termin liegt über 10 Stunden entfernt (grün)
   const katzeVorher = uhrzeitRelativ(jetzt, -2);
   const katzeNaechste = uhrzeitRelativ(jetzt, 12);
   const katzeZeiten =
@@ -61,26 +61,26 @@ export function erzeugeBeispielListen(jetzt: Date = new Date()): PflegeListeDoku
       ? [katzeVorher.zeit, uhrzeitRelativ(jetzt, 11).zeit]
       : [katzeVorher.zeit, katzeNaechste.zeit];
 
-  // Balkon-Tomaten: 1x täglich, in ~3.5 Std. fällig -> Ring teilweise gelb
+  // Balkon-Tomaten: einmal täglich, in etwa 3,5 Stunden fällig (Ring teilweise gelb)
   const tomatenNaechste = uhrzeitRelativ(jetzt, 3.5);
   const tomatenZuletzt = new Date(tomatenNaechste.datum.getTime() - tagMs + 10 * 60 * 1000);
 
-  // Goldfisch Bubbles: 1x täglich, vor ~1 Std. fällig gewesen (< 15 % von 24h) -> gelber Button
+  // Goldfisch Bubbles: einmal täglich, seit etwa 1 Stunde fällig (noch unter 15 % von 24 Stunden, daher gelber Button)
   const fischFaellig = uhrzeitRelativ(jetzt, -1);
   const fischZuletzt = new Date(fischFaellig.datum.getTime() - tagMs);
 
-  // Monstera: wöchentlich, vor 2 Tagen fällig gewesen (> 15 % von 7 Tagen) -> roter Button
+  // Monstera: wöchentlich, seit 2 Tagen über dem Termin (mehr als 15 % einer Woche, daher roter Button)
   const monsteraVor2Tagen = new Date(jetzt.getTime() - 2 * tagMs);
   const monsteraSlot = uhrzeitRelativ(monsteraVor2Tagen, 0);
   const monsteraZuletzt = new Date(monsteraSlot.datum.getTime() - 7 * tagMs);
 
-  // Kräuterbeet: Benutzerdefiniert an bestimmten Wochentagen, in ~6.5 Std. fällig
+  // Kräuterbeet: benutzerdefiniert an ausgewählten Wochentagen, in etwa 6,5 Stunden fällig
   const kraeuterNaechste = uhrzeitRelativ(jetzt, 6.5);
   const naechsterTagIndex = zuDeutschemWochentag(kraeuterNaechste.datum);
   const kraeuterTage = Array.from(new Set([0, 2, 4, 6, naechsterTagIndex])).sort((a, b) => a - b);
   const kraeuterZuletzt = new Date(kraeuterNaechste.datum.getTime() - 20 * stdMs);
 
-  // Büro-Liste Zeiten
+  // Referenzzeiten für die Büro-Liste
   const bueroMorgen = uhrzeitRelativ(jetzt, 2);
   const bueroVor2h = new Date(jetzt.getTime() - 2 * stdMs);
 

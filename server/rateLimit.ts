@@ -52,7 +52,7 @@ export function erstelleRateLimiter(
 
   return (req, res, next) => {
     const jetzt = Date.now();
-    // Bei großem Map-Bestand abgelaufene Fenster verzögert bereinigen
+    // Abgelaufene Zeitfenster erst bereinigen, wenn die Map deutlich gewachsen ist
     if (zaehler.size > 1000) {
       for (const [schluessel, eintrag] of zaehler.entries()) {
         if (eintrag.laeuftAbAm <= jetzt) {

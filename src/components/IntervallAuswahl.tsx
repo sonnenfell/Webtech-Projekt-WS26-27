@@ -35,11 +35,10 @@ function initialisiereZeilen(uhrzeiten: string[]): UhrzeitZeile[] {
 }
 
 /**
- * Ausklappbares Intervall-Feld:
- * - Liste von 1 bis 5 Uhrzeiten (mit stabilen Zeilen-IDs gegen State-Sprünge beim Entfernen)
- * - Synchronisiert externe Prop-Änderungen an `wert.uhrzeiten` während des Renderns
- * - Dropdown mit "Täglich", "Wöchentlich" und "Benutzerdefiniert"
- * - Bei "Benutzerdefiniert" erscheinen 7 Wochentags-Buttons (Mo..So), standardmäßig alle aktiv
+ * Ausklappbare Intervall-Auswahl für Pflegeaufgaben:
+ * - verwaltet 1 bis 5 Uhrzeiten über stabile Zeilen-IDs, damit beim Entfernen keine Eingaben verrutschen
+ * - übernimmt externe Änderungen an `wert.uhrzeiten` direkt beim Rendern
+ * - bietet "Täglich", "Wöchentlich" und "Benutzerdefiniert" (mit 7 Wochentagen, standardmäßig alle aktiv)
  */
 export function IntervallAuswahl({
   labelId,

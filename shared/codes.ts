@@ -2,7 +2,7 @@
 import type { CodeEinstellungen, Zugangscode } from './types.ts';
 
 export const CODE_GUELTIGKEIT_24H_MS = 24 * 60 * 60 * 1000;
-// Bewusst ohne leicht verwechselbare Zeichen (0/O, 1/I); 32 Zeichen = Teiler von 256 (kein Modulo-Bias).
+// Bewusst ohne leicht verwechselbare Zeichen wie 0/O oder 1/I. Genau 32 Zeichen teilen 256 ohne Rest und vermeiden so Modulo-Bias.
 const CODE_ZEICHEN = 'ABCDEFGHJKLMNPQRSTUVWXYZ23456789';
 
 /** Generiert einen kryptografisch sicheren 8-stelligen Zugangscode (Format "XXXX-XXXX"). */

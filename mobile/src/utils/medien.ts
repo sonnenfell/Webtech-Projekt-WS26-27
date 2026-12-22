@@ -8,9 +8,9 @@ export type BildUploadPruefung =
   | { ok: false; status: 400 | 413 | 415; fehler: string };
 
 /**
- * Normalisiert MIME-Typen für JPEG/PNG/WebP.
- * - Fehlend oder generisch (`application/octet-stream`) → Fallback `'image/jpeg'`
- * - Explizit nicht unterstütztes Format (z. B. `image/gif`, `image/svg+xml`) → `null`
+ * Normalisiert MIME-Typen für JPEG, PNG und WebP.
+ * Fehlt der Typ oder liefert das Gerät nur `application/octet-stream`, wird `'image/jpeg'` angenommen.
+ * Ausdrücklich nicht unterstützte Formate (z. B. GIF oder SVG) liefern `null`.
  */
 export function normalisiereBildMimeType(roh?: string | null): BildContentType | null {
   const bereinigt = (roh ?? '').split(';')[0]?.trim().toLowerCase() ?? '';

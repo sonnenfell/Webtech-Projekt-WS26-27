@@ -1,4 +1,4 @@
-/** Detailscreen eines Pflegeeintrags: ruft den aktuellen Stand via GET /api/listen/:listeId/eintraege/:id ab. */
+/** Detailansicht eines Pflegeeintrags, die den aktuellen Stand direkt über die API lädt. */
 import MaterialCommunityIcons from '@expo/vector-icons/MaterialCommunityIcons';
 import { Redirect, useFocusEffect, useLocalSearchParams, useRouter } from 'expo-router';
 import { useCallback, useState } from 'react';

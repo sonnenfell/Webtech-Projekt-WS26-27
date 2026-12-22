@@ -144,7 +144,7 @@ export function erstelleListenRouter(
     next();
   });
 
-  // GET /api/listen
+  // GET /api/listen – liefert alle Listen, in denen der Benutzer Mitglied ist
   router.get('/', async (_req, res, next) => {
     try {
       const benutzer = holeAngemeldetenBenutzer(res);
@@ -155,7 +155,7 @@ export function erstelleListenRouter(
     }
   });
 
-  // POST /api/listen
+  // POST /api/listen – legt eine neue Liste an und trägt den Ersteller als Admin ein
   router.post('/', async (req, res, next) => {
     try {
       const geprueft = validiereNeueListe(req.body);
@@ -193,7 +193,7 @@ export function erstelleListenRouter(
     }
   });
 
-  // POST /api/listen/beitreten (bewusst VOR /:listeId registriert; atomarer Einmalcode-Verbrauch)
+  // POST /api/listen/beitreten – bewusst vor /:listeId registriert; verbraucht Einmalcodes atomar
   router.post('/beitreten', beitrittLimitMiddleware, async (req, res, next) => {
     try {
       const geprueft = validiereBeitrittCode(req.body);
@@ -234,7 +234,7 @@ export function erstelleListenRouter(
     }
   });
 
-  // GET /api/listen/:listeId (alle Listenmitglieder; Zugangscodes nur für Admins)
+  // GET /api/listen/:listeId – zugänglich für Mitglieder; Zugangscodes werden nur Admins angezeigt
   router.get('/:listeId', async (req, res, next) => {
     try {
       const zugriff = await ladeListeMitZugriff(store, req.params.listeId, res);
@@ -247,7 +247,7 @@ export function erstelleListenRouter(
     }
   });
 
-  // PATCH /api/listen/:listeId (nur Admin)
+  // PATCH /api/listen/:listeId – ändert Listendaten oder Code-Regeln (nur Admins)
   router.patch('/:listeId', async (req, res, next) => {
     try {
       const bodyPruefung = validiereListeUpdate(req.body);
@@ -278,7 +278,7 @@ export function erstelleListenRouter(
     }
   });
 
-  // DELETE /api/listen/:listeId (nur Admin – löscht Liste samt zugehöriger Bilder)
+  // DELETE /api/listen/:listeId – löscht die Liste samt aller verknüpften Bilder (nur Admins)
   router.delete('/:listeId', async (req, res, next) => {
     try {
       const zugriff = await ladeListeMitZugriff(store, req.params.listeId, res, {
@@ -299,7 +299,7 @@ export function erstelleListenRouter(
     }
   });
 
-  // POST /api/listen/:listeId/bilder (alle Listenmitglieder – binärer Foto-Upload in Collection "bilder")
+  // POST /api/listen/:listeId/bilder – speichert ein hochgeladenes Foto binär in der Collection "bilder"
   const bildUploadVorpruefen: RequestHandler = async (req, res, next) => {
     try {
       const rohTyp = (req.headers['content-type'] ?? '').split(';')[0]?.trim().toLowerCase();
@@ -383,7 +383,7 @@ export function erstelleListenRouter(
     },
   );
 
-  // POST /api/listen/:listeId/eintraege (alle Listenmitglieder)
+  // POST /api/listen/:listeId/eintraege – legt einen neuen Pflegeeintrag an (alle Mitglieder)
   router.post('/:listeId/eintraege', async (req, res, next) => {
     try {
       const bodyPruefung = validiereEintragInput(req.body);
@@ -452,7 +452,7 @@ export function erstelleListenRouter(
     }
   });
 
-  // GET /api/listen/:listeId/eintraege/:eintragId (alle Listenmitglieder)
+  // GET /api/listen/:listeId/eintraege/:eintragId – ruft einen einzelnen Pflegeeintrag ab (alle Mitglieder)
   router.get('/:listeId/eintraege/:eintragId', async (req, res, next) => {
     try {
       const eintragIdPruefung = validiereIdParameter(req.params.eintragId, 'Eintrags-ID');
@@ -476,7 +476,7 @@ export function erstelleListenRouter(
     }
   });
 
-  // PUT /api/listen/:listeId/eintraege/:eintragId (vollständige Ersetzung; fehlendes foto/abgedecktBis entfernt Feld)
+  // PUT /api/listen/:listeId/eintraege/:eintragId – ersetzt den Eintrag vollständig; fehlendes foto oder abgedecktBis löscht das Feld
   router.put('/:listeId/eintraege/:eintragId', async (req, res, next) => {
     try {
       const eintragIdPruefung = validiereIdParameter(req.params.eintragId, 'Eintrags-ID');
@@ -567,7 +567,7 @@ export function erstelleListenRouter(
     }
   });
 
-  // POST /api/listen/:listeId/eintraege/:eintragId/erledigt (alle Listenmitglieder)
+  // POST /api/listen/:listeId/eintraege/:eintragId/erledigt – markiert den Eintrag als erledigt (alle Mitglieder)
   router.post('/:listeId/eintraege/:eintragId/erledigt', async (req, res, next) => {
     try {
       const eintragIdPruefung = validiereIdParameter(req.params.eintragId, 'Eintrags-ID');
@@ -606,7 +606,7 @@ export function erstelleListenRouter(
     }
   });
 
-  // DELETE /api/listen/:listeId/eintraege/:eintragId (alle Listenmitglieder)
+  // DELETE /api/listen/:listeId/eintraege/:eintragId – entfernt den Eintrag samt zugehörigem Foto (alle Mitglieder)
   router.delete('/:listeId/eintraege/:eintragId', async (req, res, next) => {
     try {
       const eintragIdPruefung = validiereIdParameter(req.params.eintragId, 'Eintrags-ID');
@@ -638,7 +638,7 @@ export function erstelleListenRouter(
     }
   });
 
-  // POST /api/listen/:listeId/codes (nur Admin)
+  // POST /api/listen/:listeId/codes – erzeugt einen neuen Zugangscode (nur Admins)
   router.post('/:listeId/codes', async (req, res, next) => {
     try {
       const zugriff = await ladeListeMitZugriff(store, req.params.listeId, res, {
@@ -676,7 +676,7 @@ export function erstelleListenRouter(
     }
   });
 
-  // GET /api/listen/:listeId/codes/:codeId (nur Admin)
+  // GET /api/listen/:listeId/codes/:codeId – liefert einen einzelnen Zugangscode (nur Admins)
   router.get('/:listeId/codes/:codeId', async (req, res, next) => {
     try {
       const codeIdPruefung = validiereIdParameter(req.params.codeId, 'Code-ID');
@@ -703,7 +703,7 @@ export function erstelleListenRouter(
     }
   });
 
-  // DELETE /api/listen/:listeId/codes/:codeId (nur Admin)
+  // DELETE /api/listen/:listeId/codes/:codeId – widerruft einen Zugangscode (nur Admins)
   router.delete('/:listeId/codes/:codeId', async (req, res, next) => {
     try {
       const codeIdPruefung = validiereIdParameter(req.params.codeId, 'Code-ID');
@@ -730,7 +730,7 @@ export function erstelleListenRouter(
     }
   });
 
-  // PATCH /api/listen/:listeId/mitglieder/:userId (nur Admin – Rolle vergeben oder entziehen)
+  // PATCH /api/listen/:listeId/mitglieder/:userId – vergibt oder entzieht die Admin-Rolle (nur Admins)
   router.patch('/:listeId/mitglieder/:userId', async (req, res, next) => {
     try {
       const userIdPruefung = validiereIdParameter(req.params.userId, 'Benutzer-ID');
@@ -774,7 +774,7 @@ export function erstelleListenRouter(
     }
   });
 
-  // DELETE /api/listen/:listeId/mitglieder/:userId (Admin oder Austritt durch Mitglied selbst)
+  // DELETE /api/listen/:listeId/mitglieder/:userId – entfernt ein Mitglied (Admin oder eigener Austritt)
   router.delete('/:listeId/mitglieder/:userId', async (req, res, next) => {
     try {
       const userIdPruefung = validiereIdParameter(req.params.userId, 'Benutzer-ID');

@@ -1,4 +1,4 @@
-/** Gemeinsame Domain- und API-Typen für die mobile PflegeRunde-App (deckungsgleich zu shared/types.ts). */
+/** Domain- und API-Typen für die mobile App (lokale Kopie von shared/types.ts für Expo/Metro). */
 
 export type Kategorie = 'haustier' | 'pflanze';
 

@@ -213,7 +213,7 @@ DELETE {{baseUrl}}/api/listen/{{listeId}}/eintraege/{{neuerEintrag.response.body
 ### 30. Eigene angelegte Liste vollständig löschen als Admin (204 No Content)
 DELETE {{baseUrl}}/api/listen/{{neueListe.response.body.id}}
 
-### 31. Einzigen Admin entfernen -> geschützt (400 Bad Request)
+### 31. Einzigen Admin entfernen ist geschützt (400 Bad Request)
 DELETE {{baseUrl}}/api/listen/{{listeId}}/mitglieder/user-max
 
 ### 32. Login als Mitglied Lisa (200 OK)

@@ -60,13 +60,13 @@ describe('Mobile Domain-Parität mit shared/', () => {
       zuletztErledigtAm: new Date(2026, 11, 21, 18, 0, 0, 0).toISOString(),
     });
 
-    // > 10 Std. vor Fälligkeit (18:00 am 22.12.) -> im_plan
+    // Mehr als 10 Stunden vor dem Termin (18:00 Uhr am 22.12.) liegt die Aufgabe noch im Plan
     const imPlanJetzt = new Date(2026, 11, 22, 6, 0, 0, 0);
-    // <= 10 Std. vor Fälligkeit -> bald_faellig (5 Std. vorher -> 0.5)
+    // Innerhalb der letzten 10 Stunden gilt sie als bald fällig (5 Stunden vorher ergeben 0,5)
     const baldJetzt = new Date(2026, 11, 22, 13, 0, 0, 0);
-    // 2 Std. über Termin (24h-Intervall, 15% = 3,6 Std.) -> faellig
+    // 2 Stunden nach Termin bei einem 24h-Intervall (15 % entsprechen 3,6 Stunden): noch fällig
     const faelligJetzt = new Date(2026, 11, 22, 20, 0, 0, 0);
-    // 4 Std. über Termin (> 15% von 24h) -> ueberfaellig
+    // 4 Stunden nach Termin (über 15 % von 24 Stunden): bereits überfällig
     const ueberfaelligJetzt = new Date(2026, 11, 22, 22, 0, 0, 0);
 
     const faelle: Array<[Date, string]> = [
@@ -102,7 +102,7 @@ describe('Mobile Domain-Parität mit shared/', () => {
       zuletztErledigtAm: basis.toISOString(),
     });
 
-    // Exakt 15 % von 24h = 216 Minuten -> noch 'faellig' (erst > 15 % ist 'ueberfaellig')
+    // Exakt 15 % von 24 Stunden sind 216 Minuten: noch "faellig", erst danach "ueberfaellig"
     const grenzeJetzt = new Date(2026, 11, 22, 13, 36, 0, 0);
     const knappDrueber = new Date(2026, 11, 22, 13, 37, 0, 0);
     expect(mobileBerechneStatus(eintrag, grenzeJetzt).typ).toBe('faellig');

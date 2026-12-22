@@ -1,4 +1,4 @@
-# Stufe 1: React-/Vite-Anwendung inkl. TypeScript-Prüfung bauen (selektives COPY für stabiles Build-Caching)
+# Stufe 1: React-Frontend inkl. TypeScript-Prüfung bauen; Dateien gezielt kopieren, damit der Docker-Layer-Cache stabil bleibt
 FROM node:26-alpine AS build
 
 WORKDIR /app

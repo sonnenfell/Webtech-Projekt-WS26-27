@@ -120,7 +120,7 @@ export function usePflegeDaten() {
   }, []);
 
   useEffect(() => {
-    // Unmount-Guard verhindert State-Updates nach einem Abbruch oder Komponenten-Unmount
+    // Verhindert State-Updates, falls die Komponente während des Ladens bereits ausgehängt wurde
     let abgebrochen = false;
 
     async function ladeStartdaten() {

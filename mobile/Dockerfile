@@ -13,7 +13,7 @@ ENV EXPO_PUBLIC_API_URL=${EXPO_PUBLIC_API_URL}
 
 RUN npx expo export --platform web
 
-# Stufe 2: Statischen Export schlank, ohne Expo-CLI-Build-Abhängigkeiten, über nginx auf Port 8081 ausliefern
+# Stufe 2: Statischen Web-Export ohne Expo-Build-Abhängigkeiten über nginx auf Port 8081 ausliefern
 FROM nginx:stable-alpine
 
 COPY nginx.conf /etc/nginx/conf.d/default.conf

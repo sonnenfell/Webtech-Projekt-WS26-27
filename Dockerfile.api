@@ -1,4 +1,4 @@
-# Abhängigkeits-Stage ohne React-Frontend-Pakete für ein schlankes API-Image
+# Stufe 1: Produktionsabhängigkeiten installieren und reine Frontend-Pakete wieder entfernen, damit das API-Image klein bleibt
 FROM node:26-alpine AS deps
 
 WORKDIR /app
@@ -8,7 +8,7 @@ RUN npm ci --omit=dev \
   && npm pkg delete dependencies.react dependencies.react-dom \
   && npm prune --omit=dev
 
-# Produktions-Image für die PflegeRunde Express-Web-API (Node.js 26 auf Alpine Linux)
+# Stufe 2: Schlankes Laufzeit-Image für die Express-Web-API (Node.js 26 auf Alpine Linux)
 FROM node:26-alpine
 
 WORKDIR /app
@@ -23,7 +23,7 @@ COPY --from=deps /app/node_modules ./node_modules
 COPY shared ./shared
 COPY server ./server
 
-# Nicht-Root-Benutzer aus dem offiziellen Node-Image nutzen
+# Server aus Sicherheitsgründen unter dem unprivilegierten Benutzer "node" ausführen
 USER node
 
 EXPOSE 3001

@@ -204,8 +204,8 @@ export function ListenEinstellungen({
 
           <ul className={styles.mitgliederListe}>
             {liste.mitglieder.map((mitglied) => {
-              // Schutzregeln (analog zum Backend): Eine Liste darf weder verwaist
-              // noch ohne Verwaltungsperson zurückbleiben
+              // Dieselben Schutzregeln wie im Backend: Eine Liste darf weder leer
+              // zurückbleiben noch ohne Verwaltungsperson sein.
               const istLetztesMitglied = liste.mitglieder.length <= 1;
               const istEigenesKonto = mitglied.userId === aktuellerBenutzer.id;
               const istEinzigerAdmin = mitglied.rolle === 'admin' && anzahlAdmins <= 1;

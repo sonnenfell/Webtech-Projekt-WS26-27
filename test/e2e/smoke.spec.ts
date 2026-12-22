@@ -28,7 +28,7 @@ test.describe('PflegeRunde E2E-Smoke-Tests', () => {
     await expect(liveRegion).toBeAttached();
     await expect(liveRegion).toHaveText('');
 
-    // Tastatur: Tab fokussiert Skip-Link, Enter verschiebt Fokus auf <main id="hauptinhalt">
+    // Mit Tab auf den Skip-Link springen; Enter setzt den Fokus auf <main id="hauptinhalt">
     await page.keyboard.press('Tab');
     const skipLink = page.getByRole('link', { name: 'Zum Hauptinhalt springen' });
     await expect(skipLink).toBeFocused();
@@ -58,7 +58,7 @@ test.describe('PflegeRunde E2E-Smoke-Tests', () => {
     await page.getByRole('button', { name: 'Rückgängig' }).click();
     await expect(liveRegion).toContainText('Markierung für Katze Minka zurückgesetzt.');
 
-    // Neuen Eintrag öffnen -> leeres Absenden prüft aria-invalid/aria-describedby
+    // Neues Formular öffnen und beim leeren Absenden aria-invalid sowie aria-describedby prüfen
     await page.getByRole('button', { name: 'Neuer Eintrag' }).click();
     await expect(page.getByRole('heading', { level: 1, name: 'Neuer Eintrag' })).toBeVisible();
     await page.getByRole('button', { name: 'Speichern', exact: true }).click();
@@ -75,7 +75,7 @@ test.describe('PflegeRunde E2E-Smoke-Tests', () => {
     await page.getByRole('button', { name: 'Speichern', exact: true }).click();
     await expect(page.getByRole('heading', { name: 'Rosmarin', exact: true })).toBeVisible();
 
-    // Detailansicht öffnen und Fokusfalle + Escape im Löschdialog prüfen
+    // Detailansicht öffnen und Fokusfalle sowie Schließen per Escape im Löschdialog prüfen
     await page.getByRole('link', { name: /Rosmarin/i }).click();
     await expect(
       page.getByRole('heading', { level: 1, name: 'Rosmarin', exact: true }),
@@ -97,7 +97,7 @@ test.describe('PflegeRunde E2E-Smoke-Tests', () => {
       page.getByRole('heading', { level: 1, name: 'Rosmarin', exact: true }),
     ).toBeVisible();
 
-    // Danach wirklich löschen
+    // Anschließend den Eintrag endgültig löschen
     await page.getByRole('button', { name: 'Eintrag löschen' }).click();
     await page.getByRole('alertdialog').getByRole('button', { name: 'Ja, löschen' }).click();
     await expect(page.getByRole('button', { name: 'WG-Haushalt', exact: true })).toBeVisible();
@@ -143,7 +143,7 @@ test.describe('PflegeRunde E2E-Smoke-Tests', () => {
     expect(codeBox).not.toBeNull();
     expect((codeBox?.x ?? 0) + (codeBox?.width ?? 0)).toBeLessThanOrEqual(320);
 
-    // Leeres Speichern des Listennamens setzt aria-invalid & aria-describedby
+    // Leeres Speichern des Listennamens setzt aria-invalid und aria-describedby
     const nameInput = page.locator('#liste-name-eingabe');
     await nameInput.fill('');
     await page.getByRole('button', { name: 'Speichern', exact: true }).click();

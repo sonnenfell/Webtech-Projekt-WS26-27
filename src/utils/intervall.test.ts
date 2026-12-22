@@ -33,7 +33,7 @@ function erzeugeStatusAbdeckungsFixture(jetzt: Date): PflegeEintrag[] {
   const stundeMs = 60 * 60 * 1000;
 
   return [
-    // > 10 Std. verbleibend -> im_plan
+    // Mehr als 10 Stunden verbleibend: Aufgabe ist noch im Plan
     basisEintrag({
       id: 'fixture-im-plan',
       intervall: {
@@ -44,7 +44,7 @@ function erzeugeStatusAbdeckungsFixture(jetzt: Date): PflegeEintrag[] {
       },
       zuletztErledigtAm: new Date(jetzt.getTime() - 24 * stundeMs).toISOString(),
     }),
-    // in 5 Std. fällig -> bald_faellig
+    // In 5 Stunden fällig: zählt als bald fällig
     basisEintrag({
       id: 'fixture-bald-faellig',
       intervall: {
@@ -55,7 +55,7 @@ function erzeugeStatusAbdeckungsFixture(jetzt: Date): PflegeEintrag[] {
       },
       zuletztErledigtAm: new Date(jetzt.getTime() - 18 * stundeMs).toISOString(),
     }),
-    // seit 2 Std. fällig (<= 15% von 24h) -> faellig
+    // Seit 2 Stunden fällig (noch innerhalb von 15 % des 24h-Intervalls)
     basisEintrag({
       id: 'fixture-faellig',
       intervall: {
@@ -66,7 +66,7 @@ function erzeugeStatusAbdeckungsFixture(jetzt: Date): PflegeEintrag[] {
       },
       zuletztErledigtAm: new Date(jetzt.getTime() - 25 * stundeMs).toISOString(),
     }),
-    // seit 6 Std. überfällig (> 15% von 24h) -> ueberfaellig
+    // Seit 6 Stunden fällig (mehr als 15 % eines 24h-Intervalls): bereits überfällig
     basisEintrag({
       id: 'fixture-ueberfaellig',
       intervall: {
@@ -83,7 +83,7 @@ function erzeugeStatusAbdeckungsFixture(jetzt: Date): PflegeEintrag[] {
 describe('berechneAufgabenStatus', () => {
   it('bleibt bei mehr als 10 Stunden Restzeit komplett grün (im_plan)', () => {
     const eintrag = basisEintrag();
-    const jetzt = new Date('2026-11-13T07:00:00'); // noch 11 Std. bis 18:00
+    const jetzt = new Date('2026-11-13T07:00:00'); // Noch 11 Stunden bis 18:00 Uhr
     const status = berechneAufgabenStatus(eintrag, jetzt);
     expect(status.typ).toBe('im_plan');
     expect(status.gelbAnteil).toBe(0);
@@ -91,33 +91,33 @@ describe('berechneAufgabenStatus', () => {
 
   it('zeigt innerhalb der letzten 10 Stunden einen wachsenden Gelbanteil', () => {
     const eintrag = basisEintrag();
-    const jetzt5h = new Date('2026-11-13T13:00:00'); // noch 5 Std. -> 50% gelb
+    const jetzt5h = new Date('2026-11-13T13:00:00'); // 5 Stunden Restzeit ergeben 50 % Gelbanteil
     const status5h = berechneAufgabenStatus(eintrag, jetzt5h);
     expect(status5h.typ).toBe('bald_faellig');
     expect(status5h.gelbAnteil).toBeCloseTo(0.5, 2);
 
-    const jetzt2h = new Date('2026-11-13T16:00:00'); // noch 2 Std. -> 80% gelb
+    const jetzt2h = new Date('2026-11-13T16:00:00'); // 2 Stunden Restzeit ergeben 80 % Gelbanteil
     const status2h = berechneAufgabenStatus(eintrag, jetzt2h);
     expect(status2h.typ).toBe('bald_faellig');
     expect(status2h.gelbAnteil).toBeCloseTo(0.8, 2);
   });
 
   it('wird bei Fälligkeit bis 15% des Intervalls gelb (faellig)', () => {
-    const eintrag = basisEintrag(); // Intervall 24h -> 15% sind 3.6h (3h 36m)
-    const jetzt = new Date('2026-11-13T20:00:00'); // 2 Std. überfällig (< 3.6h)
+    const eintrag = basisEintrag(); // Bei 24 Stunden Intervall entsprechen 15 % genau 3,6 Stunden (3 Std. 36 Min.)
+    const jetzt = new Date('2026-11-13T20:00:00'); // 2 Stunden nach Termin (unter 3,6 Stunden)
     const status = berechneAufgabenStatus(eintrag, jetzt);
     expect(status.typ).toBe('faellig');
   });
 
   it('wird bei mehr als 15% Überfälligkeit rot (ueberfaellig)', () => {
-    const eintrag = basisEintrag(); // 15% von 24h = 3.6h
-    const jetzt = new Date('2026-11-13T22:00:00'); // 4 Std. überfällig (> 3.6h)
+    const eintrag = basisEintrag(); // 15 % von 24 Stunden sind 3,6 Stunden
+    const jetzt = new Date('2026-11-13T22:00:00'); // 4 Stunden nach Termin (über 3,6 Stunden)
     const status = berechneAufgabenStatus(eintrag, jetzt);
     expect(status.typ).toBe('ueberfaellig');
   });
 
   it('berücksichtigt bei benutzerdefinierten Tagen nur ausgewählte Wochentage', () => {
-    // 2026-11-13 ist Freitag (Index 4). Nur Montag (0) und Mittwoch (2) aktiv.
+    // Der 13.11.2026 ist ein Freitag (Index 4); aktiv sind nur Montag (0) und Mittwoch (2)
     const eintrag = basisEintrag({
       intervall: {
         typ: 'benutzerdefiniert',
@@ -127,7 +127,7 @@ describe('berechneAufgabenStatus', () => {
       },
       zuletztErledigtAm: '2026-11-11T09:05:00', // Mittwoch erledigt
     });
-    const jetzt = new Date('2026-11-13T12:00:00'); // Freitag -> nächster Termin Montag 16.11. 09:00
+    const jetzt = new Date('2026-11-13T12:00:00'); // Von Freitag aus ist der nächste Termin Montag, 16.11., 09:00 Uhr
     const status = berechneAufgabenStatus(eintrag, jetzt);
     expect(status.typ).toBe('im_plan');
     expect(status.naechsterTermin.getDay()).toBe(1); // Montag
@@ -152,8 +152,8 @@ describe('berechneAufgabenStatus', () => {
   });
 
   it('deckt beim Erledigen im gelben 10h-Fenster den baldigen Termin sauber mit ab', () => {
-    const eintrag = basisEintrag(); // täglich 18:00
-    const um1430 = new Date('2026-11-13T14:30:00'); // 3.5 Std. vor 18:00 -> bald_faellig
+    const eintrag = basisEintrag(); // Täglich um 18:00 Uhr
+    const um1430 = new Date('2026-11-13T14:30:00'); // 3,5 Stunden vor 18:00 Uhr, also bald fällig
     expect(berechneAufgabenStatus(eintrag, um1430).typ).toBe('bald_faellig');
 
     const erledigt = markiereEintragErledigt(eintrag, 'Max', um1430);

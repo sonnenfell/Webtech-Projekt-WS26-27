@@ -525,7 +525,7 @@ describe('PflegeRunde Frontend (API-Integration)', () => {
     await screen.findByRole('heading', { level: 1, name: 'Willkommen zurück' });
     await user.click(screen.getByRole('button', { name: /Max.*Direkt anmelden/i }));
 
-    // Max hat 2 Listen -> Dropdown-Button sichtbar
+    // Max hat zwei Listen, daher erscheint das Auswahl-Dropdown im Kopfbereich
     const listenAuswahl = await screen.findByRole('button', { name: 'WG-Haushalt' });
     expect(listenAuswahl).toBeInTheDocument();
     const loginAufruf = aufrufe.find(
@@ -606,9 +606,9 @@ describe('PflegeRunde Frontend (API-Integration)', () => {
     await user.click(screen.getByRole('button', { name: /Intervall/i }));
     const plusUhrzeit = screen.getByRole('button', { name: 'Uhrzeit hinzufügen' });
 
-    // Auf 3 Uhrzeiten erweitern und mittlere entfernen -> erste & dritte bleiben erhalten
-    await user.click(plusUhrzeit); // 08:00
-    await user.click(plusUhrzeit); // 12:00
+    // Auf drei Uhrzeiten erweitern und die mittlere entfernen – erste und dritte müssen erhalten bleiben
+    await user.click(plusUhrzeit); // ergänzt automatisch 08:00
+    await user.click(plusUhrzeit); // ergänzt automatisch 12:00
     const dreiFelder = screen.getAllByLabelText(/^Uhrzeit \d+$/i) as HTMLInputElement[];
     expect(dreiFelder.map((f) => f.value)).toEqual(['09:00', '08:00', '12:00']);
 
@@ -654,7 +654,7 @@ describe('PflegeRunde Frontend (API-Integration)', () => {
     const { aufrufe } = erstelleMockFetch({ startBenutzer: 'max' });
     render(<App />);
 
-    // 1. Admin (Max) öffnet Einstellungen
+    // Admin Max öffnet die Listeneinstellungen
     await user.click(await screen.findByRole('button', { name: /Einstellungen für WG-Haushalt/i }));
     expect(screen.getByRole('heading', { level: 1, name: 'Listeneinstellungen' })).toBeInTheDocument();
 
@@ -698,7 +698,7 @@ describe('PflegeRunde Frontend (API-Integration)', () => {
       expect(screen.queryByText('lisa@wg-koblenz.de')).not.toBeInTheDocument();
     });
 
-    // Liste dauerhaft löschen -> Bestätigungsdialog -> Zurück zur verbleibenden Liste
+    // Liste dauerhaft löschen und bestätigen; danach springt die Ansicht zur verbleibenden Liste
     await user.click(screen.getByRole('button', { name: 'Liste dauerhaft löschen' }));
     const loeschDialog = screen.getByRole('alertdialog');
     expect(loeschDialog).toHaveTextContent(/Liste wirklich löschen/i);
@@ -896,7 +896,7 @@ describe('PflegeRunde Frontend (API-Integration)', () => {
 
     await screen.findByRole('button', { name: 'WG-Haushalt' });
 
-    // NeueListe
+    // Fehlerzustand im Formular "Neue Liste" prüfen
     await user.click(screen.getByRole('button', { name: 'Max' }));
     await user.click(screen.getByRole('menuitem', { name: 'Neue Liste erstellen' }));
     await user.click(screen.getByRole('button', { name: 'Liste erstellen' }));
@@ -907,7 +907,7 @@ describe('PflegeRunde Frontend (API-Integration)', () => {
       'neue-liste-fehler',
     );
 
-    // EintragFormular
+    // Fehlerzustand im Eintragsformular prüfen
     await user.click(screen.getByRole('button', { name: 'Abbrechen' }));
     await user.click(await screen.findByRole('button', { name: 'Neuer Eintrag' }));
     await user.click(screen.getByRole('button', { name: 'Speichern' }));
@@ -924,7 +924,7 @@ describe('PflegeRunde Frontend (API-Integration)', () => {
     expect(standortFeld).toHaveAttribute('aria-invalid', 'true');
     expect(aufgabeFeld).toHaveAttribute('aria-invalid', 'true');
 
-    // ListenEinstellungen
+    // Fehlerzustand beim Umbenennen in den Listeneinstellungen prüfen
     await user.click(screen.getByRole('button', { name: 'Abbrechen' }));
     await user.click(await screen.findByRole('button', { name: /Einstellungen für WG-Haushalt/i }));
     const listenNameInput = screen.getByLabelText('Name der Liste');

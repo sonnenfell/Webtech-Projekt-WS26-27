@@ -3,8 +3,8 @@ import { defineConfig } from 'vitest/config';
 
 export default defineConfig({
   plugins: [react()],
-  // Vite 8 / Oxc sucht sonst bei Imports aus mobile/ die dortige tsconfig.json (extends expo/tsconfig.base),
-  // die im Root-CI-Job ohne mobile/node_modules nicht existiert.
+  // Ohne expliziten Pfad lädt Vite/Oxc bei Imports aus mobile/ deren tsconfig.json (extends expo/tsconfig.base),
+  // was im Root-CI-Job fehlschlägt, wenn mobile/node_modules dort nicht installiert ist.
   tsconfig: './tsconfig.app.json',
   test: {
     environment: 'jsdom',

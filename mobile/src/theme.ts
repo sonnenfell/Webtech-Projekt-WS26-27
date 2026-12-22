@@ -1,4 +1,4 @@
-/** Design-Tokens von PflegeRunde (abgestimmt auf src/index.css und WCAG 2.2 AA Kontraste >= 4.5:1). */
+/** Zentrale Design-Tokens für Farben, Abstände und Radien (abgestimmt auf src/index.css mit WCAG-AA-Kontrast von mindestens 4,5:1). */
 export const farben = {
   bgSeite: '#F3F6F2',
   bgKarte: '#FFFFFF',

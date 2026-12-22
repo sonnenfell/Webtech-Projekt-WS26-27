@@ -1,7 +1,7 @@
 /**
- * Zentraler Zustandskontext für die mobile PflegeRunde-App:
- * Authentifizierung, aktive Liste, API-Synchronisation (inkl. Focus-Refresh),
- * Erledigt-/Rückgängig-Banner, Fehlermeldungen und minütlicher Fälligkeits-Ticker.
+ * Zentraler Zustandskontext für die mobile App. Er verwaltet Anmeldung,
+ * aktive Liste, API-Synchronisation (auch beim Zurückkehren auf den Screen),
+ * Status- und Rückgängig-Banner sowie den minütlichen Fälligkeits-Ticker.
  */
 import React, { createContext, useCallback, useContext, useEffect, useRef, useState } from 'react';
 import {

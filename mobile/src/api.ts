@@ -1,8 +1,8 @@
 /**
- * REST-Client für die mobile PflegeRunde-App (Übung Woche 12).
- * - Web (`Platform.OS === 'web'`): nutzt ausschließlich HttpOnly-Cookies (`credentials: 'include'`).
- * - Native (`ios` / `android`): sendet `X-Auth-Mode: bearer`, speichert das Session-Token verschlüsselt
- *   über `expo-secure-store` und sendet `Authorization: Bearer <token>` bei geschützten Anfragen.
+ * REST-Client für die mobile PflegeRunde-App:
+ * - Im Web (`Platform.OS === 'web'`) erfolgt die Anmeldung über HttpOnly-Cookies (`credentials: 'include'`).
+ * - Auf iOS und Android fordert der Client per `X-Auth-Mode: bearer` ein Session-Token an,
+ *   speichert es verschlüsselt über `expo-secure-store` und sendet es als `Authorization: Bearer`.
  */
 import * as SecureStore from 'expo-secure-store';
 import { Platform } from 'react-native';
@@ -95,7 +95,7 @@ async function speichereToken(token: string | null): Promise<void> {
       await SecureStore.deleteItemAsync(TOKEN_STORAGE_KEY);
     }
   } catch {
-    // Im Speicher-Fallback weiterarbeiten, falls Keychain/Keystore temporär nicht verfügbar ist
+    // Falls Keychain oder Keystore gerade nicht erreichbar sind, bleibt das Token zumindest für diese Sitzung im Speicher
   }
 }
 
