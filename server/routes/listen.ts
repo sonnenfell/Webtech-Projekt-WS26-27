@@ -413,7 +413,15 @@ export function erstelleListenRouter(
         neuerEintrag.abgedecktBis = input.abgedecktBis;
       }
 
-      const hinzugefuegt = await store.fuegeEintragHinzu(liste.id, neuerEintrag);
+      let hinzugefuegt: boolean;
+      try {
+        hinzugefuegt = await store.fuegeEintragHinzu(liste.id, neuerEintrag);
+      } catch (fehler) {
+        if (bildBindung.bildId) {
+          await store.loescheBildFuerEintrag(liste.id, bildBindung.bildId, eintragId);
+        }
+        throw fehler;
+      }
       if (!hinzugefuegt) {
         if (bildBindung.bildId) {
           await store.loescheBildFuerEintrag(liste.id, bildBindung.bildId, eintragId);

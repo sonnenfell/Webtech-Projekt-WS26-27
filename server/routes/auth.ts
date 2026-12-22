@@ -3,14 +3,14 @@ import { Router } from 'express';
 import type { Request, RequestHandler, Response } from 'express';
 import {
   clearSessionCookie,
+  DUMMY_PASSWORT_HASH,
   erstelleAnmeldungPruefen,
   erzeugeSessionToken,
+  extrahiereSessionToken,
   hashPasswort,
   holeAngemeldetenBenutzer,
-  parseCookies,
   parseCookieSecureModus,
   pruefePasswort,
-  SESSION_COOKIE_NAME,
   SESSION_DAUER_MS,
   setSessionCookie,
   zuOeffentlichemBenutzer,
@@ -44,7 +44,13 @@ function istDuplicateKeyFehler(fehler: unknown): boolean {
   );
 }
 
-/** Legt eine neue Sitzung im Store an und setzt das zugehörige HttpOnly-Cookie. */
+/** Prüft, ob ein nativer Client explizit ein Bearer-Token im JSON-Body anfordert (`X-Auth-Mode: bearer`). */
+function fordertBearerTokenAn(req: Request): boolean {
+  const modus = req.headers['x-auth-mode'];
+  return typeof modus === 'string' && modus.trim().toLowerCase() === 'bearer';
+}
+
+/** Legt eine neue Sitzung im Store an, setzt das HttpOnly-Cookie und gibt das Token zurück. */
 async function sitzungStarten(
   store: PflegeStore,
   req: Request,
@@ -52,7 +58,7 @@ async function sitzungStarten(
   userId: string,
   cookieSecure: CookieSecureModus,
   jetzt: Date = new Date(),
-): Promise<void> {
+): Promise<string> {
   const token = erzeugeSessionToken();
   await store.erstelleSitzung({
     token,
@@ -61,6 +67,7 @@ async function sitzungStarten(
     laeuftAbAm: new Date(jetzt.getTime() + SESSION_DAUER_MS),
   });
   setSessionCookie(req, res, token, cookieSecure);
+  return token;
 }
 
 /** Erstellt den Router für Authentifizierungs-Endpunkte unter /api/auth. */
@@ -120,9 +127,12 @@ export function erstelleAuthRouter(store: PflegeStore, optionen: AuthRouterOptio
         throw fehler;
       }
 
-      await sitzungStarten(store, req, res, neuerBenutzer.id, cookieSecure, jetzt);
+      const token = await sitzungStarten(store, req, res, neuerBenutzer.id, cookieSecure, jetzt);
       res.location('/api/auth/me');
-      res.status(201).json({ benutzer: zuOeffentlichemBenutzer(neuerBenutzer) });
+      const antwort = fordertBearerTokenAn(req)
+        ? { benutzer: zuOeffentlichemBenutzer(neuerBenutzer), token }
+        : { benutzer: zuOeffentlichemBenutzer(neuerBenutzer) };
+      res.status(201).json(antwort);
     } catch (fehler) {
       next(fehler);
     }
@@ -152,6 +162,8 @@ export function erstelleAuthRouter(store: PflegeStore, optionen: AuthRouterOptio
       }
 
       if (!benutzer) {
+        // Gleichmäßige scrypt-Laufzeit verhindert Konto-Enumeration über Antwortzeiten.
+        await pruefePasswort(passwort, DUMMY_PASSWORT_HASH);
         res.status(401).json({ error: 'Ungültige Anmeldedaten.' });
         return;
       }
@@ -162,18 +174,20 @@ export function erstelleAuthRouter(store: PflegeStore, optionen: AuthRouterOptio
         return;
       }
 
-      await sitzungStarten(store, req, res, benutzer.id, cookieSecure);
-      res.status(200).json({ benutzer: zuOeffentlichemBenutzer(benutzer) });
+      const token = await sitzungStarten(store, req, res, benutzer.id, cookieSecure);
+      const antwort = fordertBearerTokenAn(req)
+        ? { benutzer: zuOeffentlichemBenutzer(benutzer), token }
+        : { benutzer: zuOeffentlichemBenutzer(benutzer) };
+      res.status(200).json(antwort);
     } catch (fehler) {
       next(fehler);
     }
   });
 
-  // POST /api/auth/logout – aktuelle Sitzung im Store löschen und Cookie entfernen
+  // POST /api/auth/logout – aktuelle Sitzung (Cookie oder Bearer) löschen und Cookie entfernen
   router.post('/logout', async (req, res, next) => {
     try {
-      const cookies = parseCookies(req.headers.cookie);
-      const token = cookies[SESSION_COOKIE_NAME];
+      const token = extrahiereSessionToken(req);
       if (token) {
         await store.loescheSitzung(token);
       }

@@ -3,7 +3,12 @@ import type { AddressInfo } from 'node:net';
 import type { Server } from 'node:http';
 import { afterAll, beforeEach, describe, expect, it } from 'vitest';
 import { createApp } from '../../server/app.ts';
-import { hashPasswort, pruefePasswort, SESSION_COOKIE_NAME } from '../../server/auth.ts';
+import {
+  hashPasswort,
+  parseCookies,
+  pruefePasswort,
+  SESSION_COOKIE_NAME,
+} from '../../server/auth.ts';
 import { DEMO_PASSWORT, seedWennLeer } from '../../server/seed.ts';
 import { sollDemoSeeden } from '../../server/server.ts';
 import type { BildUploadAntwort, PflegeEintrag, PflegeListeAntwort, Zugangscode } from '../../server/types.ts';
@@ -87,6 +92,66 @@ describe('PflegeRunde Web-API (In-Memory)', () => {
         headers: { Origin: 'https://evil.example' },
       });
       expect(fremd.headers.get('access-control-allow-origin')).toBeNull();
+      expect(erlaubt.headers.get('x-content-type-options')).toBe('nosniff');
+      expect(erlaubt.headers.get('x-frame-options')).toBe('DENY');
+      expect(erlaubt.headers.get('referrer-policy')).toBe('no-referrer');
+    });
+
+    it('blockt schreibende Anfragen von unerlaubten Origins aktiv mit 403 (CSRF-Schutz)', async () => {
+      const maxCookie = await anmeldenAls('Max');
+      const vorher = (await (
+        await fetch(`${baseUrl}/api/listen`, { headers: { Cookie: maxCookie } })
+      ).json()) as PflegeListeAntwort[];
+
+      const angriff = await fetch(`${baseUrl}/api/listen`, {
+        method: 'POST',
+        headers: {
+          Cookie: maxCookie,
+          Origin: 'https://evil.example',
+          'Content-Type': 'application/json',
+        },
+        body: JSON.stringify({ name: 'Böse Liste' }),
+      });
+      expect(angriff.status).toBe(403);
+
+      const nachher = (await (
+        await fetch(`${baseUrl}/api/listen`, { headers: { Cookie: maxCookie } })
+      ).json()) as PflegeListeAntwort[];
+      expect(nachher).toHaveLength(vorher.length);
+    });
+
+    it('erlaubt mehrere CORS-Origins für Web, Expo Dev und Expo Container (8080/8081/8082)', async () => {
+      const multiApp = createApp(store, {
+        allowedOrigins: [
+          'http://localhost:8080',
+          'http://localhost:8081',
+          'http://localhost:8082',
+        ],
+      });
+      let multiServer!: Server;
+      await new Promise<void>((resolve) => {
+        multiServer = multiApp.listen(0, '127.0.0.1', () => resolve());
+      });
+      try {
+        const multiUrl = `http://127.0.0.1:${(multiServer.address() as AddressInfo).port}`;
+        for (const origin of [
+          'http://localhost:8080',
+          'http://localhost:8081',
+          'http://localhost:8082',
+        ]) {
+          const res = await fetch(`${multiUrl}/api/health`, { headers: { Origin: origin } });
+          expect(res.headers.get('access-control-allow-origin')).toBe(origin);
+          expect(res.headers.get('access-control-allow-credentials')).toBe('true');
+        }
+        const abgelehnt = await fetch(`${multiUrl}/api/health`, {
+          headers: { Origin: 'http://localhost:9999' },
+        });
+        expect(abgelehnt.headers.get('access-control-allow-origin')).toBeNull();
+      } finally {
+        await new Promise<void>((resolve, reject) => {
+          multiServer.close((err) => (err ? reject(err) : resolve()));
+        });
+      }
     });
 
     it('liefert 404 für unbekannte /api-Routen', async () => {
@@ -437,6 +502,89 @@ describe('PflegeRunde Web-API (In-Memory)', () => {
         headers: { Cookie: `${SESSION_COOKIE_NAME}=abgelaufen-token` },
       });
       expect(abgelaufen.status).toBe(401);
+    });
+
+    it('unterstützt Bearer-Auth per X-Auth-Mode: bearer und gibt ohne Header kein Token im Body zurück', async () => {
+      // Standard-Web-Login: kein token im JSON-Body (XSS-Schutz)
+      const webLogin = await fetch(`${baseUrl}/api/auth/login`, {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({ kennung: 'max@wg-koblenz.de', passwort: DEMO_PASSWORT }),
+      });
+      expect(webLogin.status).toBe(200);
+      const webBody = (await webLogin.json()) as Record<string, unknown>;
+      expect(webBody.token).toBeUndefined();
+
+      // Nativer Login mit X-Auth-Mode: bearer liefert Token für Authorization-Header
+      const nativeLogin = await fetch(`${baseUrl}/api/auth/login`, {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json', 'X-Auth-Mode': 'bearer' },
+        body: JSON.stringify({ kennung: 'max@wg-koblenz.de', passwort: DEMO_PASSWORT }),
+      });
+      expect(nativeLogin.status).toBe(200);
+      const nativeBody = (await nativeLogin.json()) as { benutzer: { name: string }; token?: string };
+      expect(nativeBody.benutzer.name).toBe('Max');
+      expect(typeof nativeBody.token).toBe('string');
+      expect(nativeBody.token!.length).toBeGreaterThanOrEqual(32);
+
+      const authHeaders = { Authorization: `Bearer ${nativeBody.token}` };
+      const meRes = await fetch(`${baseUrl}/api/auth/me`, { headers: authHeaders });
+      expect(meRes.status).toBe(200);
+
+      const listenRes = await fetch(`${baseUrl}/api/listen`, { headers: authHeaders });
+      expect(listenRes.status).toBe(200);
+
+      // Geschütztes Bild über Bearer-Token abrufen
+      const uploadRes = await fetch(`${baseUrl}/api/listen/liste-wg-haushalt/bilder`, {
+        method: 'POST',
+        headers: { ...authHeaders, 'Content-Type': 'image/png' },
+        body: PNG_TEST_BYTES,
+      });
+      expect(uploadRes.status).toBe(201);
+      const { url } = (await uploadRes.json()) as BildUploadAntwort;
+      const bildRes = await fetch(`${baseUrl}${url}`, { headers: authHeaders });
+      expect(bildRes.status).toBe(200);
+
+      // Logout mit Bearer-Token invalidiert die Sitzung
+      const logoutRes = await fetch(`${baseUrl}/api/auth/logout`, {
+        method: 'POST',
+        headers: authHeaders,
+      });
+      expect(logoutRes.status).toBe(204);
+
+      const nachLogout = await fetch(`${baseUrl}/api/auth/me`, { headers: authHeaders });
+      expect(nachLogout.status).toBe(401);
+
+      // Registrierung mit Bearer-Opt-In liefert ebenfalls Token
+      const regRes = await fetch(`${baseUrl}/api/auth/register`, {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json', 'X-Auth-Mode': 'bearer' },
+        body: JSON.stringify({
+          name: 'MobilTest',
+          email: 'mobil@beispiel.de',
+          passwort: DEMO_PASSWORT,
+        }),
+      });
+      expect(regRes.status).toBe(201);
+      const regBody = (await regRes.json()) as { token?: string };
+      expect(typeof regBody.token).toBe('string');
+      expect((await fetch(`${baseUrl}/api/auth/me`, {
+        headers: { Authorization: `Bearer ${regBody.token}` },
+      })).status).toBe(200);
+
+      // Ungültiger Authorization-Header darf nicht still auf ein gültiges Cookie zurückfallen
+      const maxCookie = extrahiereCookiePaar(webLogin);
+      const gemischt = await fetch(`${baseUrl}/api/auth/me`, {
+        headers: { Cookie: maxCookie, Authorization: 'Bearer ungueltiges-token' },
+      });
+      expect(gemischt.status).toBe(401);
+    });
+
+    it('parst Cookies geschützt gegen Prototype-Pollution', () => {
+      const cookies = parseCookies('__proto__=polluted; constructor=evil; ok=wert%201');
+      expect(Object.getPrototypeOf(cookies)).toBeNull();
+      expect(({} as Record<string, unknown>).polluted).toBeUndefined();
+      expect(cookies.ok).toBe('wert 1');
     });
   });
 
