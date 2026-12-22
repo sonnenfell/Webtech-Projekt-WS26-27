@@ -179,3 +179,94 @@ describe('Mobile Domain-Parität mit shared/', () => {
     );
   });
 });
+
+describe('Mobile Zeitpunkts-, Medien- und Navigations-Helfer', () => {
+  it('validiert lokale Datums- und Uhrzeiteingaben strikt ohne Kalender-Überlauf', async () => {
+    const { parseLokalDatum, zuLokalDatumText } = await import(
+      '../../mobile/src/domain/zeitpunkt.ts'
+    );
+
+    const schaltjahrIso = parseLokalDatum('2028-02-29 14:30');
+    expect(schaltjahrIso).not.toBeNull();
+    expect(zuLokalDatumText(schaltjahrIso!)).toBe('2028-02-29 14:30');
+
+    const gueltig = parseLokalDatum('2026-12-22 09:05');
+    expect(gueltig).not.toBeNull();
+    expect(zuLokalDatumText(gueltig!)).toBe('2026-12-22 09:05');
+    expect(zuLokalDatumText('kein-datum')).toBe('');
+
+    for (const ungueltig of [
+      '2026-02-31 09:00',
+      '2026-02-29 09:00',
+      '2026-13-01 09:00',
+      '2026-00-10 09:00',
+      '2026-12-22 25:00',
+      '2026-12-22 12:60',
+      '22.12.2026 09:00',
+      '',
+    ]) {
+      expect(parseLokalDatum(ungueltig), ungueltig).toBeNull();
+    }
+  });
+
+  it('normalisiert MIME-Typen und prüft Dateigröße vor dem Bild-Upload', async () => {
+    const { MAX_BILD_BYTES, normalisiereBildMimeType, pruefeBildUpload } = await import(
+      '../../mobile/src/utils/medien.ts'
+    );
+
+    expect(normalisiereBildMimeType('image/jpeg')).toBe('image/jpeg');
+    expect(normalisiereBildMimeType('image/jpg')).toBe('image/jpeg');
+    expect(normalisiereBildMimeType('image/png; charset=utf-8')).toBe('image/png');
+    expect(normalisiereBildMimeType('image/webp')).toBe('image/webp');
+    expect(normalisiereBildMimeType('')).toBe('image/jpeg');
+    expect(normalisiereBildMimeType(null)).toBe('image/jpeg');
+    expect(normalisiereBildMimeType(undefined)).toBe('image/jpeg');
+    expect(normalisiereBildMimeType('application/octet-stream')).toBe('image/jpeg');
+    expect(normalisiereBildMimeType('image/gif')).toBeNull();
+    expect(normalisiereBildMimeType('image/svg+xml')).toBeNull();
+    expect(normalisiereBildMimeType('application/pdf')).toBeNull();
+
+    expect(pruefeBildUpload(0, 'image/png')).toMatchObject({ ok: false, status: 400 });
+    expect(pruefeBildUpload(MAX_BILD_BYTES + 1, 'image/png')).toMatchObject({
+      ok: false,
+      status: 413,
+    });
+    expect(pruefeBildUpload(1024, 'image/svg+xml')).toMatchObject({ ok: false, status: 415 });
+    expect(pruefeBildUpload(1024, 'image/gif')).toMatchObject({ ok: false, status: 415 });
+    expect(pruefeBildUpload(MAX_BILD_BYTES, 'image/png')).toEqual({
+      ok: true,
+      contentType: 'image/png',
+    });
+    expect(pruefeBildUpload(512, null)).toEqual({ ok: true, contentType: 'image/jpeg' });
+  });
+
+  it('fällt in zurueckOderStartseite sicher auf "/" zurück, wenn keine Historie existiert', async () => {
+    const { zurueckOderStartseite } = await import('../../mobile/src/utils/navigation.ts');
+
+    let backAufrufe = 0;
+    let replaceZiel = '';
+    zurueckOderStartseite({
+      canGoBack: () => true,
+      back: () => {
+        backAufrufe += 1;
+      },
+      replace: (href) => {
+        replaceZiel = href;
+      },
+    });
+    expect(backAufrufe).toBe(1);
+    expect(replaceZiel).toBe('');
+
+    zurueckOderStartseite({
+      canGoBack: () => false,
+      back: () => {
+        backAufrufe += 1;
+      },
+      replace: (href) => {
+        replaceZiel = href;
+      },
+    });
+    expect(backAufrufe).toBe(1);
+    expect(replaceZiel).toBe('/');
+  });
+});

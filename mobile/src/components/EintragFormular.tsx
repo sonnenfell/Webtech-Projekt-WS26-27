@@ -14,10 +14,10 @@ import {
 } from 'react-native';
 import type { EintragSpeicherEingabe } from '../context/PflegeContext';
 import {
-  formatiereUhrzeit,
   UHRZEIT_MUSTER,
   zuDeutschemWochentag,
 } from '../domain/intervall';
+import { parseLokalDatum, zuLokalDatumText } from '../domain/zeitpunkt';
 import type { Benutzer, IntervallConfig, Kategorie, PflegeEintrag } from '../domain/types';
 import { abstand, farben, radien } from '../theme';
 import { loeseBildQuelle } from '../utils/bilder';
@@ -31,32 +31,6 @@ interface EintragFormularProps {
   speichert?: boolean;
   onSpeichern: (eingabe: EintragSpeicherEingabe) => Promise<void>;
   onAbbrechen: () => void;
-}
-
-function zuLokalDatumText(iso?: string): string {
-  const datum = iso ? new Date(iso) : new Date();
-  if (Number.isNaN(datum.getTime())) return '';
-  const jahr = datum.getFullYear();
-  const monat = String(datum.getMonth() + 1).padStart(2, '0');
-  const tag = String(datum.getDate()).padStart(2, '0');
-  return `${jahr}-${monat}-${tag} ${formatiereUhrzeit(datum.getHours(), datum.getMinutes())}`;
-}
-
-function parseLokalDatum(text: string): string | null {
-  const treffer = /^(\d{4})-(\d{2})-(\d{2})[ T](\d{2}):(\d{2})$/.exec(text.trim());
-  if (!treffer) return null;
-  const [, jStr, mStr, tStr, hStr, minStr] = treffer;
-  const datum = new Date(
-    Number(jStr),
-    Number(mStr) - 1,
-    Number(tStr),
-    Number(hStr),
-    Number(minStr),
-    0,
-    0,
-  );
-  if (Number.isNaN(datum.getTime())) return null;
-  return datum.toISOString();
 }
 
 export function EintragFormular({

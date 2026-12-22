@@ -34,10 +34,16 @@ export default function EintragDetailScreen() {
     benutzer,
     laedt: appLaedt,
     speichert,
+    aktionsFehler,
+    meldung,
+    rueckgaengigDaten,
     jetzt,
     findeEintragMitListe,
     eintragVomServerLaden,
     erledigtMarkieren,
+    rueckgaengigMachen,
+    meldungSchliessen,
+    aktionsFehlerSchliessen,
     eintragLoeschen,
   } = usePflege();
 
@@ -145,6 +151,48 @@ export default function EintragDetailScreen() {
       {fehler !== '' && (
         <View style={styles.fehlerBanner} accessibilityLiveRegion="assertive">
           <Text style={styles.fehlerBannerText}>{fehler}</Text>
+        </View>
+      )}
+
+      {aktionsFehler !== '' && (
+        <View style={styles.fehlerBannerReihe} accessibilityLiveRegion="assertive">
+          <Text style={[styles.fehlerBannerText, styles.bannerFlex]}>{aktionsFehler}</Text>
+          <Pressable
+            onPress={aktionsFehlerSchliessen}
+            accessibilityRole="button"
+            accessibilityLabel="Fehlermeldung schließen"
+            style={styles.bannerSchliessenFehler}
+          >
+            <Text style={styles.bannerSchliessenFehlerText}>Schließen</Text>
+          </Pressable>
+        </View>
+      )}
+
+      {meldung !== '' && (
+        <View style={styles.statusBanner} accessibilityLiveRegion="polite">
+          <Text style={styles.statusBannerText}>{meldung}</Text>
+          <View style={styles.statusAktionen}>
+            {rueckgaengigDaten?.eintrag.id === eintrag.id && (
+              <Pressable
+                onPress={() => {
+                  void rueckgaengigMachen();
+                }}
+                disabled={speichert}
+                accessibilityRole="button"
+                style={styles.undoPill}
+              >
+                <Text style={styles.undoPillText}>Rückgängig</Text>
+              </Pressable>
+            )}
+            <Pressable
+              onPress={meldungSchliessen}
+              accessibilityRole="button"
+              accessibilityLabel="Hinweis schließen"
+              style={styles.schliessenIcon}
+            >
+              <MaterialCommunityIcons name="close" size={18} color={farben.gruenText} />
+            </Pressable>
+          </View>
         </View>
       )}
 
@@ -323,10 +371,81 @@ const styles = StyleSheet.create({
     borderColor: farben.rotRahmen,
     backgroundColor: farben.rotFlaeche,
   },
+  fehlerBannerReihe: {
+    flexDirection: 'row',
+    flexWrap: 'wrap',
+    alignItems: 'center',
+    justifyContent: 'space-between',
+    gap: abstand.sm,
+    padding: 12,
+    borderRadius: radien.eingabe,
+    borderWidth: 1.5,
+    borderColor: farben.rotRahmen,
+    backgroundColor: farben.rotFlaeche,
+  },
+  bannerFlex: {
+    flex: 1,
+    minWidth: 160,
+  },
+  bannerSchliessenFehler: {
+    minHeight: 36,
+    paddingHorizontal: 10,
+    borderRadius: radien.eingabe,
+    backgroundColor: farben.rotKnopf,
+    alignItems: 'center',
+    justifyContent: 'center',
+  },
+  bannerSchliessenFehlerText: {
+    color: farben.textWeiss,
+    fontSize: 13,
+    fontWeight: '700',
+  },
   fehlerBannerText: {
     fontSize: 14,
     fontWeight: '700',
     color: farben.rotText,
+  },
+  statusBanner: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    justifyContent: 'space-between',
+    gap: abstand.sm,
+    paddingHorizontal: 12,
+    paddingVertical: 10,
+    borderRadius: radien.eingabe,
+    borderWidth: 1.5,
+    borderColor: farben.rahmen,
+    backgroundColor: farben.gruenFlaeche,
+  },
+  statusBannerText: {
+    flex: 1,
+    fontSize: 14,
+    fontWeight: '600',
+    color: farben.gruenText,
+  },
+  statusAktionen: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    gap: 6,
+  },
+  undoPill: {
+    minHeight: 36,
+    paddingHorizontal: 10,
+    borderRadius: radien.eingabe,
+    backgroundColor: farben.primaer,
+    alignItems: 'center',
+    justifyContent: 'center',
+  },
+  undoPillText: {
+    color: farben.textWeiss,
+    fontSize: 13,
+    fontWeight: '700',
+  },
+  schliessenIcon: {
+    minWidth: 34,
+    minHeight: 34,
+    alignItems: 'center',
+    justifyContent: 'center',
   },
   karte: {
     backgroundColor: farben.bgKarte,

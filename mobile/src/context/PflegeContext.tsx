@@ -136,15 +136,35 @@ export function PflegeProvider({ children }: { children: React.ReactNode }) {
     [],
   );
 
-  const mitSpeicherStatus = useCallback(async <T,>(aktion: () => Promise<T>): Promise<T> => {
-    setSpeichert(true);
-    setAktionsFehler('');
-    try {
-      return await aktion();
-    } finally {
-      setSpeichert(false);
-    }
+  const sitzungAblaufenLassen = useCallback(() => {
+    setBenutzer(null);
+    setListen([]);
+    setAktiveListeId('');
+    setRueckgaengigDaten(null);
+    setMeldung('Deine Sitzung ist abgelaufen. Bitte melde dich erneut an.');
   }, []);
+
+  const mitSpeicherStatus = useCallback(
+    async <T,>(
+      aktion: () => Promise<T>,
+      optionen: { bei401Abmelden?: boolean } = {},
+    ): Promise<T> => {
+      const bei401Abmelden = optionen.bei401Abmelden ?? true;
+      setSpeichert(true);
+      setAktionsFehler('');
+      try {
+        return await aktion();
+      } catch (err) {
+        if (bei401Abmelden && err instanceof ApiError && err.status === 401) {
+          sitzungAblaufenLassen();
+        }
+        throw err;
+      } finally {
+        setSpeichert(false);
+      }
+    },
+    [sitzungAblaufenLassen],
+  );
 
   const waehleGueltigeListe = useCallback((neueListen: PflegeListe[]) => {
     const bisher = aktiveListeIdRef.current;
@@ -257,50 +277,59 @@ export function PflegeProvider({ children }: { children: React.ReactNode }) {
 
   const benutzerAnmelden = useCallback(
     async (kennung: string, passwort: string): Promise<Benutzer> =>
-      mitSpeicherStatus(async () => {
-        const angemeldeter = await anmelden(kennung, passwort);
-        const geladeneListen = await holeListen();
-        setBenutzer(angemeldeter);
-        setListen(geladeneListen);
-        setAktiveListeId(geladeneListen[0]?.id ?? '');
-        setLadeFehler('');
-        setRueckgaengigDaten(null);
-        setMeldung(`Angemeldet als ${angemeldeter.name}.`);
-        return angemeldeter;
-      }),
+      mitSpeicherStatus(
+        async () => {
+          const angemeldeter = await anmelden(kennung, passwort);
+          const geladeneListen = await holeListen();
+          setBenutzer(angemeldeter);
+          setListen(geladeneListen);
+          setAktiveListeId(geladeneListen[0]?.id ?? '');
+          setLadeFehler('');
+          setRueckgaengigDaten(null);
+          setMeldung(`Angemeldet als ${angemeldeter.name}.`);
+          return angemeldeter;
+        },
+        { bei401Abmelden: false },
+      ),
     [mitSpeicherStatus],
   );
 
   const benutzerRegistrieren = useCallback(
     async (name: string, email: string, passwort: string): Promise<Benutzer> =>
-      mitSpeicherStatus(async () => {
-        const neuer = await registrieren(name, email, passwort);
-        setBenutzer(neuer);
-        setListen([]);
-        setAktiveListeId('');
-        setLadeFehler('');
-        setRueckgaengigDaten(null);
-        setMeldung(`Konto für ${neuer.name} erstellt.`);
-        return neuer;
-      }),
+      mitSpeicherStatus(
+        async () => {
+          const neuer = await registrieren(name, email, passwort);
+          setBenutzer(neuer);
+          setListen([]);
+          setAktiveListeId('');
+          setLadeFehler('');
+          setRueckgaengigDaten(null);
+          setMeldung(`Konto für ${neuer.name} erstellt.`);
+          return neuer;
+        },
+        { bei401Abmelden: false },
+      ),
     [mitSpeicherStatus],
   );
 
   const benutzerAbmelden = useCallback(async () => {
-    await mitSpeicherStatus(async () => {
-      try {
-        await abmelden();
-      } catch (err) {
-        setAktionsFehler(fehlerText(err, 'Abmeldung fehlgeschlagen.'));
-      } finally {
-        setBenutzer(null);
-        setListen([]);
-        setAktiveListeId('');
-        setRueckgaengigDaten(null);
-        setLadeFehler('');
-        setMeldung('Du wurdest abgemeldet.');
-      }
-    });
+    await mitSpeicherStatus(
+      async () => {
+        try {
+          await abmelden();
+        } catch (err) {
+          setAktionsFehler(fehlerText(err, 'Abmeldung fehlgeschlagen.'));
+        } finally {
+          setBenutzer(null);
+          setListen([]);
+          setAktiveListeId('');
+          setRueckgaengigDaten(null);
+          setLadeFehler('');
+          setMeldung('Du wurdest abgemeldet.');
+        }
+      },
+      { bei401Abmelden: false },
+    );
   }, [mitSpeicherStatus]);
 
   const erledigtMarkieren = useCallback(
@@ -323,12 +352,16 @@ export function PflegeProvider({ children }: { children: React.ReactNode }) {
           setMeldung(`${bisher.name} wurde von ${benutzer.name} als erledigt markiert.`);
           return true;
         } catch (err) {
+          if (err instanceof ApiError && err.status === 401) {
+            sitzungAblaufenLassen();
+            return false;
+          }
           setAktionsFehler(fehlerText(err, 'Status konnte nicht gespeichert werden.'));
           return false;
         }
       });
     },
-    [aktiveListe, aktualisiereListeImState, benutzer, listen, mitSpeicherStatus],
+    [aktiveListe, aktualisiereListeImState, benutzer, listen, mitSpeicherStatus, sitzungAblaufenLassen],
   );
 
   const rueckgaengigMachen = useCallback(async () => {
@@ -355,10 +388,14 @@ export function PflegeProvider({ children }: { children: React.ReactNode }) {
         setMeldung(`Änderung für ${eintrag.name} rückgängig gemacht.`);
         setRueckgaengigDaten(null);
       } catch (err) {
+        if (err instanceof ApiError && err.status === 401) {
+          sitzungAblaufenLassen();
+          return;
+        }
         setAktionsFehler(fehlerText(err, 'Änderung konnte nicht rückgängig gemacht werden.'));
       }
     });
-  }, [aktualisiereListeImState, mitSpeicherStatus, rueckgaengigDaten]);
+  }, [aktualisiereListeImState, mitSpeicherStatus, rueckgaengigDaten, sitzungAblaufenLassen]);
 
   const eintragSpeichern = useCallback(
     async (eingabe: EintragSpeicherEingabe, zielListeId?: string): Promise<PflegeEintrag> => {
@@ -440,12 +477,16 @@ export function PflegeProvider({ children }: { children: React.ReactNode }) {
           setMeldung(`${ziel?.name ?? 'Eintrag'} wurde gelöscht.`);
           return true;
         } catch (err) {
+          if (err instanceof ApiError && err.status === 401) {
+            sitzungAblaufenLassen();
+            return false;
+          }
           setAktionsFehler(fehlerText(err, 'Eintrag konnte nicht gelöscht werden.'));
           return false;
         }
       });
     },
-    [aktiveListe, aktualisiereListeImState, benutzer, listen, mitSpeicherStatus],
+    [aktiveListe, aktualisiereListeImState, benutzer, listen, mitSpeicherStatus, sitzungAblaufenLassen],
   );
 
   const neueListeErstellen = useCallback(

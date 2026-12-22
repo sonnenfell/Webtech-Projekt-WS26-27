@@ -147,11 +147,108 @@ describe('PflegeRunde Web-API (In-Memory)', () => {
           headers: { Origin: 'http://localhost:9999' },
         });
         expect(abgelehnt.headers.get('access-control-allow-origin')).toBeNull();
+
+        // CORS-Preflight (OPTIONS) für Expo-Web-Container (Port 8082) mit Dual-Auth-Headern
+        const preflight = await fetch(`${multiUrl}/api/auth/login`, {
+          method: 'OPTIONS',
+          headers: {
+            Origin: 'http://localhost:8082',
+            'Access-Control-Request-Method': 'POST',
+            'Access-Control-Request-Headers': 'content-type, authorization, x-auth-mode',
+          },
+        });
+        expect(preflight.status).toBe(204);
+        expect(preflight.headers.get('access-control-allow-origin')).toBe('http://localhost:8082');
+        expect(preflight.headers.get('access-control-allow-credentials')).toBe('true');
+        const allowHeaders = (preflight.headers.get('access-control-allow-headers') ?? '').toLowerCase();
+        expect(allowHeaders).toContain('content-type');
+        expect(allowHeaders).toContain('authorization');
+        expect(allowHeaders).toContain('x-auth-mode');
       } finally {
         await new Promise<void>((resolve, reject) => {
           multiServer.close((err) => (err ? reject(err) : resolve()));
         });
       }
+    });
+
+    it('unterstützt den vollständigen nativen Mobile-Workflow per Bearer-Token ohne Cookies oder Origin', async () => {
+      const loginRes = await fetch(`${baseUrl}/api/auth/login`, {
+        method: 'POST',
+        headers: {
+          'Content-Type': 'application/json',
+          'X-Auth-Mode': 'bearer',
+        },
+        body: JSON.stringify({ kennung: 'max@wg-koblenz.de', passwort: DEMO_PASSWORT }),
+      });
+      expect(loginRes.status).toBe(200);
+      const loginDaten = (await loginRes.json()) as { token?: string };
+      expect(typeof loginDaten.token).toBe('string');
+      const authHeader = { Authorization: `Bearer ${loginDaten.token}` };
+
+      const listenRes = await fetch(`${baseUrl}/api/listen`, { headers: authHeader });
+      expect(listenRes.status).toBe(200);
+      const listen = (await listenRes.json()) as PflegeListeAntwort[];
+      expect(listen.length).toBeGreaterThan(0);
+
+      const bildRes = await fetch(`${baseUrl}/api/listen/liste-wg-haushalt/bilder`, {
+        method: 'POST',
+        headers: { ...authHeader, 'Content-Type': 'image/png' },
+        body: PNG_TEST_BYTES,
+      });
+      expect(bildRes.status).toBe(201);
+      const bild = (await bildRes.json()) as BildUploadAntwort;
+
+      const eintragRes = await fetch(`${baseUrl}/api/listen/liste-wg-haushalt/eintraege`, {
+        method: 'POST',
+        headers: { ...authHeader, 'Content-Type': 'application/json' },
+        body: JSON.stringify({
+          name: 'Mobile-Ficus',
+          kategorie: 'pflanze',
+          standort: 'Flur',
+          aufgabe: '200 ml gießen',
+          intervall: {
+            typ: 'taeglich',
+            uhrzeiten: ['09:00'],
+            wochentage: [0, 1, 2, 3, 4, 5, 6],
+            woechentag: 0,
+          },
+          foto: bild.url,
+        }),
+      });
+      expect(eintragRes.status).toBe(201);
+      const eintrag = (await eintragRes.json()) as PflegeEintrag;
+
+      const detailRes = await fetch(
+        `${baseUrl}/api/listen/liste-wg-haushalt/eintraege/${eintrag.id}`,
+        { headers: authHeader },
+      );
+      expect(detailRes.status).toBe(200);
+
+      const fotoGetRes = await fetch(`${baseUrl}${bild.url}`, { headers: authHeader });
+      expect(fotoGetRes.status).toBe(200);
+      expect(fotoGetRes.headers.get('cache-control')).toBe('no-store');
+      expect(Buffer.from(await fotoGetRes.arrayBuffer())).toEqual(PNG_TEST_BYTES);
+
+      const erledigtRes = await fetch(
+        `${baseUrl}/api/listen/liste-wg-haushalt/eintraege/${eintrag.id}/erledigt`,
+        { method: 'POST', headers: authHeader },
+      );
+      expect(erledigtRes.status).toBe(200);
+
+      const delRes = await fetch(
+        `${baseUrl}/api/listen/liste-wg-haushalt/eintraege/${eintrag.id}`,
+        { method: 'DELETE', headers: authHeader },
+      );
+      expect(delRes.status).toBe(204);
+
+      const logoutRes = await fetch(`${baseUrl}/api/auth/logout`, {
+        method: 'POST',
+        headers: authHeader,
+      });
+      expect(logoutRes.status).toBe(204);
+
+      const meNachLogout = await fetch(`${baseUrl}/api/auth/me`, { headers: authHeader });
+      expect(meNachLogout.status).toBe(401);
     });
 
     it('liefert 404 für unbekannte /api-Routen', async () => {

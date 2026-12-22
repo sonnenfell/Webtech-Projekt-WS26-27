@@ -8,7 +8,6 @@ import * as SecureStore from 'expo-secure-store';
 import { Platform } from 'react-native';
 import type {
   Benutzer,
-  BildContentType,
   BildUploadAntwort,
   CodeEinstellungen,
   IntervallConfig,
@@ -18,6 +17,9 @@ import type {
   PflegeListe,
   Zugangscode,
 } from './domain/types';
+import { normalisiereBildMimeType, pruefeBildUpload } from './utils/medien';
+
+export { normalisiereBildMimeType };
 
 export const API_URL = (process.env.EXPO_PUBLIC_API_URL || 'http://localhost:3001').replace(
   /\/+$/,
@@ -95,13 +97,6 @@ async function speichereToken(token: string | null): Promise<void> {
   } catch {
     // Im Speicher-Fallback weiterarbeiten, falls Keychain/Keystore temporär nicht verfügbar ist
   }
-}
-
-export function normalisiereBildMimeType(roh?: string | null): BildContentType {
-  const bereinigt = (roh ?? '').split(';')[0]?.trim().toLowerCase();
-  if (bereinigt === 'image/png') return 'image/png';
-  if (bereinigt === 'image/webp') return 'image/webp';
-  return 'image/jpeg';
 }
 
 async function anfrage<T>(
@@ -277,10 +272,13 @@ export async function ladeBildHoch(
     throw new ApiError(0, 'Das ausgewählte Foto konnte nicht gelesen werden.');
   }
 
-  const contentType = normalisiereBildMimeType(mimeType || blob.type);
+  const pruefung = pruefeBildUpload(blob.size, mimeType || blob.type);
+  if (!pruefung.ok) {
+    throw new ApiError(pruefung.status, pruefung.fehler);
+  }
   return anfrage<BildUploadAntwort>(`/api/listen/${encodeURIComponent(listeId)}/bilder`, {
     method: 'POST',
-    headers: { 'Content-Type': contentType },
+    headers: { 'Content-Type': pruefung.contentType },
     body: blob,
   });
 }
