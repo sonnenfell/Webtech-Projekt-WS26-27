@@ -6,7 +6,7 @@ import tseslint from 'typescript-eslint'
 import { defineConfig, globalIgnores } from 'eslint/config'
 
 export default defineConfig([
-  globalIgnores(['dist', 'mobile']),
+  globalIgnores(['dist', 'mobile', 'coverage', 'playwright-report', 'test-results']),
   {
     files: ['shared/**/*.ts'],
     extends: [
@@ -33,7 +33,15 @@ export default defineConfig([
     },
   },
   {
-    files: ['server/**/*.ts', 'test/server/**/*.ts', 'test/mobile/**/*.ts', 'vite.config.ts', 'vitest.config.ts'],
+    files: [
+      'server/**/*.ts',
+      'test/server/**/*.ts',
+      'test/mobile/**/*.ts',
+      'test/e2e/**/*.ts',
+      'vite.config.ts',
+      'vitest.config.ts',
+      'playwright.config.ts',
+    ],
     extends: [
       js.configs.recommended,
       tseslint.configs.recommended,

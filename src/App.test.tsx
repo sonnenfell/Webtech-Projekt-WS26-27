@@ -2,6 +2,7 @@ import { fireEvent, render, screen, waitFor, within } from '@testing-library/rea
 import userEvent from '@testing-library/user-event';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { App } from './App';
+import { ErledigtButton } from './components/ErledigtButton';
 import { IntervallAuswahl } from './components/IntervallAuswahl';
 import type {
   Benutzer,
@@ -810,5 +811,127 @@ describe('PflegeRunde Frontend (API-Integration)', () => {
 
     const felderNeu = screen.getAllByLabelText(/^Uhrzeit \d+$/i) as HTMLInputElement[];
     expect(felderNeu.map((f) => f.value)).toEqual(['07:30', '19:45']);
+  });
+
+  it('repariert Skip-Link-Fokus und schützt Unterseiten vor direktem #hauptinhalt-hashchange', async () => {
+    const user = userEvent.setup();
+    erstelleMockFetch({ startBenutzer: 'max' });
+    render(<App />);
+
+    await screen.findByRole('button', { name: 'WG-Haushalt' });
+
+    const hauptinhalt = document.getElementById('hauptinhalt');
+    expect(hauptinhalt).not.toBeNull();
+    expect(hauptinhalt).toHaveAttribute('tabindex', '-1');
+
+    // Klick auf Skip-Link auf der Startseite fokussiert <main> ohne Routenwechsel
+    const skipLink = screen.getByRole('link', { name: 'Zum Hauptinhalt springen' });
+    await user.click(skipLink);
+    expect(hauptinhalt).toHaveFocus();
+    expect(screen.getByRole('button', { name: 'WG-Haushalt' })).toBeInTheDocument();
+    expect(screen.queryByText('Seite nicht gefunden')).not.toBeInTheDocument();
+
+    // Auch auf einer Unterseite bleibt die Route beim Klick und bei direktem hashchange erhalten
+    await user.click(screen.getByRole('button', { name: /Einstellungen für WG-Haushalt/i }));
+    expect(screen.getByRole('heading', { level: 1, name: 'Listeneinstellungen' })).toBeInTheDocument();
+
+    await user.click(skipLink);
+    expect(hauptinhalt).toHaveFocus();
+    expect(screen.getByRole('heading', { level: 1, name: 'Listeneinstellungen' })).toBeInTheDocument();
+    expect(screen.queryByText('Seite nicht gefunden')).not.toBeInTheDocument();
+
+    hauptinhalt?.blur();
+    window.history.pushState(null, '', '#hauptinhalt');
+    window.dispatchEvent(new HashChangeEvent('hashchange'));
+    await waitFor(() => {
+      expect(hauptinhalt).toHaveFocus();
+    });
+    expect(screen.getByRole('heading', { level: 1, name: 'Listeneinstellungen' })).toBeInTheDocument();
+    expect(screen.queryByText('Seite nicht gefunden')).not.toBeInTheDocument();
+  });
+
+  it('hält aria-live="polite" dauerhaft im DOM und verwendet #B87B00 im ErledigtButton', async () => {
+    const user = userEvent.setup();
+    erstelleMockFetch({ startBenutzer: 'max' });
+    const { unmount } = render(<App />);
+
+    await screen.findByRole('button', { name: 'WG-Haushalt' });
+
+    const liveRegionVorher = document.querySelector('main#hauptinhalt [aria-live="polite"]');
+    expect(liveRegionVorher).not.toBeNull();
+    expect(liveRegionVorher).toHaveTextContent('');
+
+    await user.click(
+      screen.getByRole('button', { name: /Katze Minka als erledigt markieren/i }),
+    );
+    expect(await screen.findByText('Katze Minka als erledigt markiert.')).toBeInTheDocument();
+
+    const liveRegionNachher = document.querySelector('main#hauptinhalt [aria-live="polite"]');
+    expect(liveRegionNachher).toBe(liveRegionVorher);
+
+    unmount();
+
+    const { container } = render(
+      <ErledigtButton
+        eintragName="Testpflanze"
+        status={{
+          typ: 'bald_faellig',
+          naechsterTermin: new Date(),
+          intervallMs: 86_400_000,
+          verbleibendMs: 18_000_000,
+          ueberfaelligMs: 0,
+          gelbAnteil: 0.5,
+        }}
+        onKlick={() => {}}
+      />,
+    );
+    expect(container.querySelector('circle[stroke="#B87B00"]')).not.toBeNull();
+    expect(container.querySelector('circle[stroke="#C98A00"]')).toBeNull();
+  });
+
+  it('setzt aria-invalid und aria-describedby einheitlich in NeueListe, EintragFormular und ListenEinstellungen', async () => {
+    const user = userEvent.setup();
+    erstelleMockFetch({ startBenutzer: 'max' });
+    render(<App />);
+
+    await screen.findByRole('button', { name: 'WG-Haushalt' });
+
+    // NeueListe
+    await user.click(screen.getByRole('button', { name: 'Max' }));
+    await user.click(screen.getByRole('menuitem', { name: 'Neue Liste erstellen' }));
+    await user.click(screen.getByRole('button', { name: 'Liste erstellen' }));
+    expect(await screen.findByRole('alert')).toHaveAttribute('id', 'neue-liste-fehler');
+    expect(screen.getByLabelText('Listenname')).toHaveAttribute('aria-invalid', 'true');
+    expect(screen.getByLabelText('Listenname')).toHaveAttribute(
+      'aria-describedby',
+      'neue-liste-fehler',
+    );
+
+    // EintragFormular
+    await user.click(screen.getByRole('button', { name: 'Abbrechen' }));
+    await user.click(await screen.findByRole('button', { name: 'Neuer Eintrag' }));
+    await user.click(screen.getByRole('button', { name: 'Speichern' }));
+    expect(await screen.findByRole('alert')).toHaveAttribute('id', 'eintrag-fehler');
+    const nameFeld = screen.getByLabelText('Bezeichnung (Name)');
+    const standortFeld = screen.getByLabelText('Standort / Raum (Textbeschreibung)');
+    const aufgabeFeld = screen.getByLabelText('Aufgabe');
+    for (const feld of [nameFeld, standortFeld, aufgabeFeld]) {
+      expect(feld).toHaveAttribute('aria-invalid', 'true');
+      expect(feld).toHaveAttribute('aria-describedby', 'eintrag-fehler');
+    }
+    await user.type(nameFeld, 'Minze');
+    expect(nameFeld).toHaveAttribute('aria-invalid', 'false');
+    expect(standortFeld).toHaveAttribute('aria-invalid', 'true');
+    expect(aufgabeFeld).toHaveAttribute('aria-invalid', 'true');
+
+    // ListenEinstellungen
+    await user.click(screen.getByRole('button', { name: 'Abbrechen' }));
+    await user.click(await screen.findByRole('button', { name: /Einstellungen für WG-Haushalt/i }));
+    const listenNameInput = screen.getByLabelText('Name der Liste');
+    await user.clear(listenNameInput);
+    await user.click(screen.getByRole('button', { name: 'Speichern' }));
+    expect(await screen.findByRole('alert')).toHaveAttribute('id', 'liste-name-fehler');
+    expect(listenNameInput).toHaveAttribute('aria-invalid', 'true');
+    expect(listenNameInput).toHaveAttribute('aria-describedby', 'liste-name-fehler');
   });
 });

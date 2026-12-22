@@ -46,6 +46,7 @@ export function ListenEinstellungen({
 }: ListenEinstellungenProps) {
   const [listenName, setListenName] = useState(liste.name);
   const [nameMeldung, setNameMeldung] = useState('');
+  const [nameFehler, setNameFehler] = useState('');
   const [fehler, setFehler] = useState('');
   const [kopiertId, setKopiertId] = useState('');
   const [entfernenKandidat, setEntfernenKandidat] = useState<ListenMitglied | null>(null);
@@ -95,12 +96,28 @@ export function ListenEinstellungen({
 
   async function beiNameAbsenden(event: React.FormEvent<HTMLFormElement>) {
     event.preventDefault();
-    if (!istAdmin || !listenName.trim()) return;
+    if (!istAdmin) return;
+    if (!listenName.trim()) {
+      setNameMeldung('');
+      setNameFehler('Bitte gib einen Namen für die Liste ein.');
+      return;
+    }
+    setNameFehler('');
     setNameMeldung('');
-    await fuehreAktionAus(async () => {
+    setFehler('');
+    setLokalBeschaeftigt(true);
+    try {
       await onNameSpeichern(listenName.trim());
       setNameMeldung('Listenname wurde gespeichert.');
-    }, 'Der Listenname konnte nicht gespeichert werden.');
+    } catch (err) {
+      setNameFehler(
+        err instanceof Error && err.message
+          ? err.message
+          : 'Der Listenname konnte nicht gespeichert werden.',
+      );
+    } finally {
+      setLokalBeschaeftigt(false);
+    }
   }
 
   async function codeKopieren(codeId: string, codeText: string) {
@@ -135,7 +152,7 @@ export function ListenEinstellungen({
         <section className={styles.sektion} aria-labelledby="sektion-allgemein">
           <h2 id="sektion-allgemein">Listenname</h2>
           {istAdmin ? (
-            <form onSubmit={beiNameAbsenden}>
+            <form onSubmit={beiNameAbsenden} noValidate>
               <label className="feld-label" htmlFor="liste-name-eingabe">
                 Name der Liste
               </label>
@@ -143,24 +160,30 @@ export function ListenEinstellungen({
                 <input
                   id="liste-name-eingabe"
                   type="text"
-                  className="feld-eingabe"
+                  className={`feld-eingabe${nameFehler ? ' feld-eingabe--fehler' : ''}`}
                   required
                   disabled={beschaeftigt}
                   value={listenName}
                   onChange={(event) => {
                     setListenName(event.target.value);
                     setNameMeldung('');
+                    setNameFehler('');
                   }}
+                  aria-invalid={Boolean(nameFehler)}
+                  aria-describedby={nameFehler ? 'liste-name-fehler' : undefined}
                 />
                 <button type="submit" className="knopf-primaer" disabled={beschaeftigt}>
                   Speichern
                 </button>
               </div>
-              {nameMeldung && (
-                <p className={styles.lokalMeldung} role="status">
-                  {nameMeldung}
+              {nameFehler && (
+                <p id="liste-name-fehler" className="formular-fehlerbox" role="alert">
+                  {nameFehler}
                 </p>
               )}
+              <div role="status" aria-live="polite" aria-atomic="true">
+                {nameMeldung && <p className={styles.lokalMeldung}>{nameMeldung}</p>}
+              </div>
             </form>
           ) : (
             <>

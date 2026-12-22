@@ -11,9 +11,16 @@ export type Route =
   | { typ: 'beitreten' }
   | { typ: 'unbekannt' };
 
+const INTERNE_ANKER = new Set(['hauptinhalt']);
+
+function istInternerAnker(hashOhneRaute: string): boolean {
+  return INTERNE_ANKER.has(hashOhneRaute);
+}
+
 function leseHashPfad(): string {
   const pfad = window.location.hash.slice(1);
-  return pfad || '/';
+  if (!pfad || istInternerAnker(pfad)) return '/';
+  return pfad;
 }
 
 /** Ordnet einen Hash-Pfad (ohne führendes `#`) der passenden Anwendungsroute zu. */
@@ -66,7 +73,12 @@ export function useHashRoute(onWechsel?: () => void) {
     // Sowohl hashchange (direkte Hash-Links) als auch popstate (Browser-Zurück/Vor)
     // abfangen; letzterPfadRef verhindert doppelte Verarbeitung bei beiden Events
     const beiVerlaufWechsel = () => {
-      const neuerPfad = leseHashPfad();
+      const rohPfad = window.location.hash.slice(1);
+      if (istInternerAnker(rohPfad)) {
+        document.getElementById(rohPfad)?.focus();
+        return;
+      }
+      const neuerPfad = rohPfad || '/';
       if (neuerPfad === letzterPfadRef.current) return;
       letzterPfadRef.current = neuerPfad;
       setPfad(neuerPfad);

@@ -58,6 +58,8 @@ export function NeueListe({ speichert = false, onErstellen, onZurueck }: NeueLis
               setName(event.target.value);
               setFehler('');
             }}
+            aria-invalid={Boolean(fehler)}
+            aria-describedby={fehler ? 'neue-liste-fehler' : undefined}
           />
         </div>
 
@@ -77,7 +79,7 @@ export function NeueListe({ speichert = false, onErstellen, onZurueck }: NeueLis
         </div>
 
         {fehler && (
-          <p className="formular-fehlerbox" role="alert">
+          <p id="neue-liste-fehler" className="formular-fehlerbox" role="alert">
             {fehler}
           </p>
         )}

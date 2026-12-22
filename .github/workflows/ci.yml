@@ -43,11 +43,51 @@ jobs:
       - name: TypeScript-Typen prüfen (Frontend & Backend)
         run: npm run typecheck
 
-      - name: Tests ausführen (Frontend, API & MongoDB)
-        run: npm test
+      - name: Tests mit Coverage ausführen (Frontend, API & MongoDB)
+        run: npm run test:coverage
+
+      - name: Coverage-Bericht als Artefakt hochladen
+        if: always()
+        uses: actions/upload-artifact@v4
+        with:
+          name: vitest-coverage
+          path: coverage/
+          if-no-files-found: ignore
+          retention-days: 14
 
       - name: Produktions-Build erstellen
         run: npm run build
+
+  e2e:
+    runs-on: ubuntu-latest
+
+    steps:
+      - name: Repository auschecken
+        uses: actions/checkout@v4
+
+      - name: Node.js einrichten
+        uses: actions/setup-node@v4
+        with:
+          node-version: 24
+          cache: npm
+
+      - name: Abhängigkeiten installieren
+        run: npm ci
+
+      - name: Chromium für Playwright installieren
+        run: npx playwright install --with-deps chromium
+
+      - name: Playwright-E2E-Smoke-Tests ausführen
+        run: npm run test:e2e
+
+      - name: Playwright-Bericht bei Fehler hochladen
+        if: failure()
+        uses: actions/upload-artifact@v4
+        with:
+          name: playwright-report
+          path: playwright-report/
+          if-no-files-found: ignore
+          retention-days: 7
 
   mobile:
     runs-on: ubuntu-latest

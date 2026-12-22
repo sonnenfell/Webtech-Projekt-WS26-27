@@ -76,10 +76,14 @@
   background: #f8fbf7;
 }
 
-.mitgliedInfo,
-.codeInfo {
+.mitgliedInfo {
   min-width: 0;
   flex: 1;
+}
+
+.codeInfo {
+  min-width: 0;
+  flex: 1 1 180px;
 }
 
 .mitgliedName {
