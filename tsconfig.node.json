@@ -20,5 +20,11 @@
     "erasableSyntaxOnly": true,
     "noFallthroughCasesInSwitch": true
   },
-  "include": ["vite.config.ts", "shared/**/*.ts", "server/**/*.ts", "test/server/**/*.ts"]
+  "include": [
+    "vite.config.ts",
+    "shared/**/*.ts",
+    "server/**/*.ts",
+    "test/server/**/*.ts",
+    "test/e2e/e2eServer.ts"
+  ]
 }

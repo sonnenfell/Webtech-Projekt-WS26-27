@@ -78,7 +78,10 @@ Content-Type: application/json
   }
 }
 
-### 11. Liste aktualisieren als Admin (200 OK)
+### 11. Neu erstellte Liste über Location-URI abrufen (200 OK, Cache-Control: no-store)
+GET {{baseUrl}}/api/listen/{{neueListe.response.body.id}}
+
+### 12. Liste aktualisieren als Admin (200 OK)
 PATCH {{baseUrl}}/api/listen/{{listeId}}
 Content-Type: application/json
 
@@ -90,23 +93,23 @@ Content-Type: application/json
   }
 }
 
-### 12. Binären Bild-Upload testen (415 Unsupported Media Type bei SVG)
+### 13. Binären Bild-Upload testen (415 Unsupported Media Type bei SVG)
 POST {{baseUrl}}/api/listen/{{listeId}}/bilder
 Content-Type: image/svg+xml
 
 <svg xmlns="http://www.w3.org/2000/svg"></svg>
 
-### 13. Binären Bild-Upload anlegen (201 Created, Location: /api/bilder/...)
+### 14. Binären Bild-Upload anlegen (201 Created, Location: /api/bilder/...)
 # @name uploadBild
 POST {{baseUrl}}/api/listen/{{listeId}}/bilder
 Content-Type: image/png
 
 < ./dummy-bild.png
 
-### 14. Ausgelagertes Standortfoto privat abrufen (200 OK, Cache-Control: no-store)
+### 15. Ausgelagertes Standortfoto privat abrufen (200 OK, Cache-Control: no-store)
 GET {{baseUrl}}{{uploadBild.response.body.url}}
 
-### 15. Neuen Pflegeeintrag anlegen (201 Created)
+### 16. Neuen Pflegeeintrag anlegen (201 Created)
 # @name neuerEintrag
 POST {{baseUrl}}/api/listen/{{listeId}}/eintraege
 Content-Type: application/json
@@ -124,13 +127,13 @@ Content-Type: application/json
   }
 }
 
-### 16. Einzelnen Pflegeeintrag abrufen (200 OK)
+### 17. Einzelnen Pflegeeintrag abrufen (200 OK)
 GET {{baseUrl}}/api/listen/{{listeId}}/eintraege/{{eintragId}}
 
-### 17. Unbekannten Pflegeeintrag abrufen (404 Not Found)
+### 18. Unbekannten Pflegeeintrag abrufen (404 Not Found)
 GET {{baseUrl}}/api/listen/{{listeId}}/eintraege/eintrag-gibts-nicht
 
-### 18. Pflegeeintrag vollständig ersetzen / Status korrigieren (PUT, 200 OK)
+### 19. Pflegeeintrag vollständig ersetzen / Status korrigieren (PUT, 200 OK)
 PUT {{baseUrl}}/api/listen/{{listeId}}/eintraege/{{eintragId}}
 Content-Type: application/json
 
@@ -151,17 +154,20 @@ Content-Type: application/json
   "abgedecktBis": null
 }
 
-### 19. Pflegeeintrag als erledigt markieren (200 OK)
+### 20. Pflegeeintrag als erledigt markieren (200 OK)
 POST {{baseUrl}}/api/listen/{{listeId}}/eintraege/{{eintragId}}/erledigt
 
-### 20. Zugangscode erstellen als Admin (201 Created)
+### 21. Zugangscode erstellen als Admin (201 Created, mit Location-Header)
 # @name neuerCode
 POST {{baseUrl}}/api/listen/{{listeId}}/codes
 
-### 21. Zugangscode entfernen als Admin (204 No Content)
+### 22. Neu erstellten Zugangscode über Location-URI abrufen als Admin (200 OK)
+GET {{baseUrl}}/api/listen/{{listeId}}/codes/{{neuerCode.response.body.id}}
+
+### 23. Zugangscode entfernen als Admin (204 No Content)
 DELETE {{baseUrl}}/api/listen/{{listeId}}/codes/{{neuerCode.response.body.id}}
 
-### 22. Liste über gültigen Zugangscode beitreten (200 OK)
+### 24. Liste über gültigen Zugangscode beitreten (200 OK)
 POST {{baseUrl}}/api/listen/beitreten
 Content-Type: application/json
 
@@ -169,7 +175,7 @@ Content-Type: application/json
   "code": "WEBER-24"
 }
 
-### 23. Erneuter Beitritt zur selben Liste (409 Conflict)
+### 25. Erneuter Beitritt zur selben Liste (409 Conflict)
 POST {{baseUrl}}/api/listen/beitreten
 Content-Type: application/json
 
@@ -177,7 +183,7 @@ Content-Type: application/json
   "code": "WEBER-24"
 }
 
-### 24. Beitritt mit unbekanntem Zugangscode (404 Not Found)
+### 26. Beitritt mit unbekanntem Zugangscode (404 Not Found)
 POST {{baseUrl}}/api/listen/beitreten
 Content-Type: application/json
 
@@ -185,7 +191,7 @@ Content-Type: application/json
   "code": "XXXX-9999"
 }
 
-### 25. Mitgliedsrolle auf Admin übertragen (200 OK)
+### 27. Mitgliedsrolle auf Admin übertragen (200 OK)
 PATCH {{baseUrl}}/api/listen/{{listeId}}/mitglieder/user-lisa
 Content-Type: application/json
 
@@ -193,7 +199,7 @@ Content-Type: application/json
   "rolle": "admin"
 }
 
-### 26. Mitgliedsrolle wieder zurückstufen (200 OK)
+### 28. Mitgliedsrolle wieder zurückstufen (200 OK)
 PATCH {{baseUrl}}/api/listen/{{listeId}}/mitglieder/user-lisa
 Content-Type: application/json
 
@@ -201,16 +207,16 @@ Content-Type: application/json
   "rolle": "mitglied"
 }
 
-### 27. Pflegeeintrag löschen (204 No Content)
+### 29. Pflegeeintrag löschen (204 No Content)
 DELETE {{baseUrl}}/api/listen/{{listeId}}/eintraege/{{neuerEintrag.response.body.id}}
 
-### 28. Eigene angelegte Liste vollständig löschen als Admin (204 No Content)
+### 30. Eigene angelegte Liste vollständig löschen als Admin (204 No Content)
 DELETE {{baseUrl}}/api/listen/{{neueListe.response.body.id}}
 
-### 29. Einzigen Admin entfernen -> geschützt (400 Bad Request)
+### 31. Einzigen Admin entfernen -> geschützt (400 Bad Request)
 DELETE {{baseUrl}}/api/listen/{{listeId}}/mitglieder/user-max
 
-### 30. Login als Mitglied Lisa (200 OK)
+### 32. Login als Mitglied Lisa (200 OK)
 POST {{baseUrl}}/api/auth/login
 Content-Type: application/json
 
@@ -219,7 +225,7 @@ Content-Type: application/json
   "passwort": "Pflege123!"
 }
 
-### 31. Listen-PATCH als Nicht-Admin Lisa (403 Forbidden)
+### 33. Listen-PATCH als Nicht-Admin Lisa (403 Forbidden)
 PATCH {{baseUrl}}/api/listen/{{listeId}}
 Content-Type: application/json
 
@@ -227,14 +233,14 @@ Content-Type: application/json
   "name": "Nicht erlaubt"
 }
 
-### 32. Liste löschen als Nicht-Admin Lisa (403 Forbidden)
+### 34. Liste löschen als Nicht-Admin Lisa (403 Forbidden)
 DELETE {{baseUrl}}/api/listen/{{listeId}}
 
-### 33. Zugangscode erstellen als Nicht-Admin Lisa (403 Forbidden)
+### 35. Zugangscode erstellen als Nicht-Admin Lisa (403 Forbidden)
 POST {{baseUrl}}/api/listen/{{listeId}}/codes
 
-### 34. Fremdes Mitglied entfernen als Nicht-Admin Lisa (403 Forbidden)
+### 36. Fremdes Mitglied entfernen als Nicht-Admin Lisa (403 Forbidden)
 DELETE {{baseUrl}}/api/listen/{{listeId}}/mitglieder/user-max
 
-### 35. Abmelden (204 No Content)
+### 37. Abmelden (204 No Content)
 POST {{baseUrl}}/api/auth/logout

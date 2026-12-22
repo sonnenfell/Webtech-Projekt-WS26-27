@@ -9,9 +9,10 @@
 
 .innen {
   display: flex;
+  flex-wrap: wrap;
   align-items: center;
   justify-content: space-between;
-  gap: 12px;
+  gap: 8px 12px;
   max-width: 1120px;
   min-height: 64px;
   margin: 0 auto;
@@ -174,6 +175,25 @@
 
 .menueEintragAbmelden:hover:not(:disabled) {
   background: var(--rot-flaeche);
+}
+
+@media (max-width: 360px) {
+  .innen {
+    padding: 8px 10px;
+    gap: 8px;
+  }
+
+  .logoKnopf {
+    gap: 6px;
+    padding: 4px 4px 4px 0;
+    font-size: 18px;
+  }
+
+  .benutzerKnopf {
+    gap: 6px;
+    padding: 8px 10px;
+    font-size: 14px;
+  }
 }
 
 @media (min-width: 768px) {

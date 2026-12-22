@@ -10,6 +10,20 @@ export default defineConfig({
     environment: 'jsdom',
     setupFiles: ['./src/setupTests.ts'],
     css: true,
-    exclude: ['**/node_modules/**', '**/dist/**', 'mobile/**'],
+    exclude: ['**/node_modules/**', '**/dist/**', 'mobile/**', 'test/e2e/**'],
+    coverage: {
+      provider: 'v8',
+      reporter: ['text', 'html', 'lcov', 'json-summary'],
+      reportsDirectory: './coverage',
+      include: ['src/**/*.{ts,tsx}', 'shared/**/*.ts', 'server/**/*.ts'],
+      exclude: [
+        'src/main.tsx',
+        'src/setupTests.ts',
+        'src/**/*.test.{ts,tsx}',
+        'src/types/**',
+        'shared/types.ts',
+        'server/types.ts',
+      ],
+    },
   },
 });

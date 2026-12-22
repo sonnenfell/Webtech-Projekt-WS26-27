@@ -172,12 +172,14 @@ npm run dev
 - `npm run lint`: Prüft Frontend, Shared-Modul, Mobile-Domain-Tests und Backend mit ESLint.
 - `npm run typecheck`: Führt die strikte TypeScript-Typprüfung (`tsc -b`, `"strict": true`) für Client, Shared und Server aus.
 - `npm test`: Führt alle Frontend-, API-, Mobile-Domain-Paritäts- und MongoDB-Integrationstests mit Vitest aus.
+- `npm run test:coverage`: Führt die Vitest-Tests mit V8-Coverage-Reporting (`coverage/`) aus.
+- `npm run test:e2e`: Führt die schlanken Playwright-E2E-Smoke-Tests (inkl. Tastatur- und Mobile-/Reflow-Checks) aus.
 - `npm run build`: Erstellt den Produktions-Build im Ordner `dist/`.
 - `test/server/api.http`: Ausführbare REST-Client-Sammlung zum direkten Testen aller Endpunkte und Fehlerfälle (`400`, `401`, `403`, `404`, `409`, `415`).
 
 ## REST-API-Übersicht
 
-Alle geschützten Routen nutzen im Browser ein `HttpOnly`-Session-Cookie (`pflegerunde_session`). Native Mobile-Clients können beim Login/Registrieren über `X-Auth-Mode: bearer` zusätzlich ein Session-Token anfordern und per `Authorization: Bearer <token>` senden. Private API-Antworten (inklusive ausgelagerter Fotos) senden `Cache-Control: no-store`; `201 Created`-Antworten setzen einen `Location`-Header. Unverknüpfte Bild-Uploads laufen nach 15 Minuten automatisch per TTL ab und sind pro Liste begrenzt. Fehlerantworten liefern JSON im Format `{ "error": "..." }`.
+Alle geschützten Routen nutzen im Browser ein `HttpOnly`-Session-Cookie (`pflegerunde_session`). Native Mobile-Clients können beim Login/Registrieren über `X-Auth-Mode: bearer` zusätzlich ein Session-Token anfordern und per `Authorization: Bearer <token>` senden. Private API-Antworten (inklusive ausgelagerter Fotos) senden `Cache-Control: no-store`; `201 Created`-Antworten setzen einen `Location`-Header, der jeweils per `GET` auflösbar ist. Unverknüpfte Bild-Uploads laufen nach 15 Minuten automatisch per TTL ab und sind pro Liste begrenzt. Fehlerantworten liefern JSON im Format `{ "error": "..." }`.
 
 | Methode | Pfad | Auth / Rolle | Zweck | Statuscodes |
 |---|---|---|---|---|
@@ -189,6 +191,7 @@ Alle geschützten Routen nutzen im Browser ein `HttpOnly`-Session-Cookie (`pfleg
 | `GET` | `/api/listen` | Angemeldet | Alle Listen des angemeldeten Nutzers abrufen | `200`, `401` |
 | `POST` | `/api/listen` | Angemeldet | Neue Pflege-Liste erstellen (Ersteller wird `admin`) | `201`, `400`, `401` |
 | `POST` | `/api/listen/beitreten` | Angemeldet | Bestehender Liste per Zugangscode atomar beitreten | `200`, `400`, `401`, `404`, `409`, `429` |
+| `GET` | `/api/listen/:listeId` | Listenmitglied | Einzelne Pflege-Liste abrufen (Zugangscodes nur für `admin`) | `200`, `400`, `401`, `403`, `404` |
 | `PATCH` | `/api/listen/:listeId` | `admin` | Listenname, Beschreibung oder Code-Optionen ändern | `200`, `400`, `401`, `403`, `404` |
 | `DELETE` | `/api/listen/:listeId` | `admin` | Liste inklusive aller Einträge, Codes & Bilder löschen | `204`, `400`, `401`, `403`, `404` |
 | `POST` | `/api/listen/:listeId/bilder` | Listenmitglied | Standortfoto binär (JPEG/PNG/WebP, max. 1,5 MB, mit Listen-Quote & 15-Min.-TTL) hochladen | `201`, `400`, `401`, `403`, `404`, `409`, `413`, `415`, `429` |
@@ -199,6 +202,7 @@ Alle geschützten Routen nutzen im Browser ein `HttpOnly`-Session-Cookie (`pfleg
 | `POST` | `/api/listen/:listeId/eintraege/:eintragId/erledigt` | Listenmitglied | Pflege-Eintrag als erledigt markieren | `200`, `400`, `401`, `403`, `404`, `409` |
 | `DELETE` | `/api/listen/:listeId/eintraege/:eintragId` | Listenmitglied | Pflege-Eintrag (und verknüpftes Bild) löschen | `204`, `400`, `401`, `403`, `404` |
 | `POST` | `/api/listen/:listeId/codes` | `admin` | Kryptografischen Zugangscode generieren | `201`, `400`, `401`, `403`, `404` |
+| `GET` | `/api/listen/:listeId/codes/:codeId` | `admin` | Einzelnen Zugangscode abrufen | `200`, `400`, `401`, `403`, `404` |
 | `DELETE` | `/api/listen/:listeId/codes/:codeId` | `admin` | Zugangscode löschen | `204`, `400`, `401`, `403`, `404` |
 | `PATCH` | `/api/listen/:listeId/mitglieder/:userId` | `admin` | Mitgliedsrolle zwischen `admin` und `mitglied` ändern | `200`, `400`, `401`, `403`, `404` |
 | `DELETE` | `/api/listen/:listeId/mitglieder/:userId` | `admin` / selbst | Mitglied entfernen (`mitglied` nur sich selbst) | `204`, `400`, `401`, `403`, `404` |

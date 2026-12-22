@@ -1,3 +1,4 @@
+import { useRef } from 'react';
 import { Anmeldung } from './components/Anmeldung';
 import { EintragFormular } from './components/EintragFormular';
 import { Header } from './components/Header';
@@ -18,6 +19,7 @@ import styles from './App.module.css';
 export function App() {
   const daten = usePflegeDaten();
   const { route, navigiere, geheZurueck } = useHashRoute(daten.meldungenZuruecksetzen);
+  const hauptinhaltRef = useRef<HTMLElement>(null);
 
   function beiListeWaehlen(listeId: string) {
     daten.listeWaehlen(listeId);
@@ -265,7 +267,14 @@ export function App() {
 
   return (
     <div className={styles.schale}>
-      <a href="#hauptinhalt" className="skip-link">
+      <a
+        href="#hauptinhalt"
+        className="skip-link"
+        onClick={(event) => {
+          event.preventDefault();
+          hauptinhaltRef.current?.focus();
+        }}
+      >
         Zum Hauptinhalt springen
       </a>
 
@@ -284,7 +293,12 @@ export function App() {
         }}
       />
 
-      <main id="hauptinhalt" className={styles.hauptbereich}>
+      <main
+        id="hauptinhalt"
+        ref={hauptinhaltRef}
+        tabIndex={-1}
+        className={styles.hauptbereich}
+      >
         {daten.aktionsFehler && (
           <div className={styles.aktionsFehler} role="alert">
             <span>{daten.aktionsFehler}</span>
@@ -299,23 +313,25 @@ export function App() {
           </div>
         )}
 
-        {daten.meldung && (
-          <div className={styles.statusmeldung} role="status" aria-live="polite">
-            <span>{daten.meldung}</span>
-            {daten.rueckgaengigDaten && (
-              <button
-                type="button"
-                className={styles.rueckgaengigKnopf}
-                disabled={daten.speichert}
-                onClick={() => {
-                  void daten.rueckgaengigMachen();
-                }}
-              >
-                Rückgängig
-              </button>
-            )}
-          </div>
-        )}
+        <div role="status" aria-live="polite" aria-atomic="true">
+          {daten.meldung && (
+            <div className={styles.statusmeldung}>
+              <span>{daten.meldung}</span>
+              {daten.rueckgaengigDaten && (
+                <button
+                  type="button"
+                  className={styles.rueckgaengigKnopf}
+                  disabled={daten.speichert}
+                  onClick={() => {
+                    void daten.rueckgaengigMachen();
+                  }}
+                >
+                  Rückgängig
+                </button>
+              )}
+            </div>
+          )}
+        </div>
 
         {inhaltRendern()}
       </main>

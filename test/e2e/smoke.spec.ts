@@ -1,0 +1,158 @@
+import { expect, test, type Page } from '@playwright/test';
+
+const E2E_RESET_URL = 'http://127.0.0.1:3101/__e2e/reset';
+
+async function erwarteKeinHorizontalenUeberlauf(page: Page) {
+  const werte = await page.evaluate(() => ({
+    scrollWidth: document.documentElement.scrollWidth,
+    clientWidth: document.documentElement.clientWidth,
+  }));
+  expect(werte.scrollWidth).toBeLessThanOrEqual(werte.clientWidth);
+}
+
+test.describe('PflegeRunde E2E-Smoke-Tests', () => {
+  test.beforeEach(async ({ request }) => {
+    const res = await request.post(E2E_RESET_URL);
+    expect(res.status()).toBe(204);
+  });
+
+  test('Desktop + Tastatur-Check: Skip-Link, Live-Region, Formular-ARIA, CRUD & Fokusfalle', async ({
+    page,
+  }) => {
+    await page.goto('/');
+
+    await expect(page.getByRole('heading', { level: 1, name: 'Willkommen zurück' })).toBeVisible();
+
+    // Dauerhafter aria-live="polite"-Container ist bereits vor jeder Benutzeraktion im DOM
+    const liveRegion = page.locator('main#hauptinhalt [aria-live="polite"]');
+    await expect(liveRegion).toBeAttached();
+    await expect(liveRegion).toHaveText('');
+
+    // Tastatur: Tab fokussiert Skip-Link, Enter verschiebt Fokus auf <main id="hauptinhalt">
+    await page.keyboard.press('Tab');
+    const skipLink = page.getByRole('link', { name: 'Zum Hauptinhalt springen' });
+    await expect(skipLink).toBeFocused();
+    await page.keyboard.press('Enter');
+    await expect(page.locator('main#hauptinhalt')).toBeFocused();
+    await expect(page.getByRole('heading', { level: 1, name: 'Willkommen zurück' })).toBeVisible();
+    await expect(page.getByText('Seite nicht gefunden')).toHaveCount(0);
+
+    // Leeres Absenden im Login setzt aria-invalid und aria-describedby
+    await page.getByRole('button', { name: 'Anmelden', exact: true }).click();
+    await expect(page.locator('#anmeldung-fehler')).toBeVisible();
+    await expect(page.locator('#login-kennung')).toHaveAttribute('aria-invalid', 'true');
+    await expect(page.locator('#login-kennung')).toHaveAttribute(
+      'aria-describedby',
+      'anmeldung-fehler',
+    );
+
+    // Als Demo-Admin Max anmelden
+    await page.getByRole('button', { name: /Max.*Direkt anmelden/i }).click();
+    await expect(page.getByRole('button', { name: 'WG-Haushalt', exact: true })).toBeVisible();
+    await expect(page.getByRole('heading', { name: 'Katze Minka' })).toBeVisible();
+    await expect(liveRegion).toContainText('Angemeldet als Max.');
+
+    // Erledigt-Markierung und Rückgängig über Live-Region prüfen
+    await page.getByRole('button', { name: /Katze Minka als erledigt markieren/i }).click();
+    await expect(liveRegion).toContainText('Katze Minka als erledigt markiert.');
+    await page.getByRole('button', { name: 'Rückgängig' }).click();
+    await expect(liveRegion).toContainText('Markierung für Katze Minka zurückgesetzt.');
+
+    // Neuen Eintrag öffnen -> leeres Absenden prüft aria-invalid/aria-describedby
+    await page.getByRole('button', { name: 'Neuer Eintrag' }).click();
+    await expect(page.getByRole('heading', { level: 1, name: 'Neuer Eintrag' })).toBeVisible();
+    await page.getByRole('button', { name: 'Speichern', exact: true }).click();
+    await expect(page.locator('#eintrag-fehler')).toBeVisible();
+    for (const selector of ['#eintrag-name', '#eintrag-standort', '#eintrag-aufgabe']) {
+      await expect(page.locator(selector)).toHaveAttribute('aria-invalid', 'true');
+      await expect(page.locator(selector)).toHaveAttribute('aria-describedby', 'eintrag-fehler');
+    }
+
+    // Eintrag "Rosmarin" anlegen (eindeutiger Name ohne Kollision mit "Kräuterbeet (Basilikum & Minze)")
+    await page.locator('#eintrag-name').fill('Rosmarin');
+    await page.locator('#eintrag-standort').fill('Küchenfenster');
+    await page.locator('#eintrag-aufgabe').fill('Täglich leicht gießen');
+    await page.getByRole('button', { name: 'Speichern', exact: true }).click();
+    await expect(page.getByRole('heading', { name: 'Rosmarin', exact: true })).toBeVisible();
+
+    // Detailansicht öffnen und Fokusfalle + Escape im Löschdialog prüfen
+    await page.getByRole('link', { name: /Rosmarin/i }).click();
+    await expect(
+      page.getByRole('heading', { level: 1, name: 'Rosmarin', exact: true }),
+    ).toBeVisible();
+
+    await page.getByRole('button', { name: 'Eintrag löschen' }).click();
+    const dialog = page.getByRole('alertdialog');
+    await expect(dialog).toBeVisible();
+    const abbrechenKnopf = dialog.getByRole('button', { name: 'Abbrechen' });
+    const loeschenKnopf = dialog.getByRole('button', { name: 'Ja, löschen' });
+    await expect(abbrechenKnopf).toBeFocused();
+    await page.keyboard.press('Tab');
+    await expect(loeschenKnopf).toBeFocused();
+    await page.keyboard.press('Tab');
+    await expect(abbrechenKnopf).toBeFocused();
+    await page.keyboard.press('Escape');
+    await expect(dialog).toHaveCount(0);
+    await expect(
+      page.getByRole('heading', { level: 1, name: 'Rosmarin', exact: true }),
+    ).toBeVisible();
+
+    // Danach wirklich löschen
+    await page.getByRole('button', { name: 'Eintrag löschen' }).click();
+    await page.getByRole('alertdialog').getByRole('button', { name: 'Ja, löschen' }).click();
+    await expect(page.getByRole('button', { name: 'WG-Haushalt', exact: true })).toBeVisible();
+    await expect(page.getByRole('heading', { name: 'Rosmarin', exact: true })).toHaveCount(0);
+  });
+
+  test('Mobile-Check (375×812) & WCAG-Reflow (320×568): kein Überlauf, Listenwechsel & Einstellungen', async ({
+    page,
+  }) => {
+    await page.setViewportSize({ width: 375, height: 812 });
+    await page.goto('/');
+
+    await expect(page.getByRole('heading', { level: 1, name: 'Willkommen zurück' })).toBeVisible();
+    await erwarteKeinHorizontalenUeberlauf(page);
+
+    await page.getByRole('button', { name: /Max.*Direkt anmelden/i }).click();
+    await expect(page.getByRole('button', { name: 'WG-Haushalt', exact: true })).toBeVisible();
+    await erwarteKeinHorizontalenUeberlauf(page);
+
+    // Listenwechsel über das Dropdown auf Mobilgerät
+    await page.getByRole('button', { name: 'WG-Haushalt', exact: true }).click();
+    await page.getByRole('option', { name: 'Büro-Pflanzen (Etage 2)' }).click();
+    await expect(
+      page.getByRole('button', { name: 'Büro-Pflanzen (Etage 2)', exact: true }),
+    ).toBeVisible();
+
+    await page.getByRole('button', { name: 'Büro-Pflanzen (Etage 2)', exact: true }).click();
+    await page.getByRole('option', { name: 'WG-Haushalt' }).click();
+    await expect(page.getByRole('button', { name: 'WG-Haushalt', exact: true })).toBeVisible();
+
+    // Listeneinstellungen öffnen und zuerst bei 375×812, dann bei 320×568 (WCAG Reflow) prüfen
+    await page.getByRole('button', { name: /Einstellungen für WG-Haushalt/i }).click();
+    await expect(page.getByRole('heading', { level: 1, name: 'Listeneinstellungen' })).toBeVisible();
+    await erwarteKeinHorizontalenUeberlauf(page);
+
+    await page.setViewportSize({ width: 320, height: 568 });
+    await erwarteKeinHorizontalenUeberlauf(page);
+
+    // Zugangscode-Liste ist sichtbar und bleibt innerhalb der Viewport-Breite
+    const codesListe = page.getByRole('list', { name: 'Aktuell gültige Zugangscodes' });
+    await expect(codesListe).toBeVisible();
+    const codeBox = await codesListe.locator('li').first().boundingBox();
+    expect(codeBox).not.toBeNull();
+    expect((codeBox?.x ?? 0) + (codeBox?.width ?? 0)).toBeLessThanOrEqual(320);
+
+    // Leeres Speichern des Listennamens setzt aria-invalid & aria-describedby
+    const nameInput = page.locator('#liste-name-eingabe');
+    await nameInput.fill('');
+    await page.getByRole('button', { name: 'Speichern', exact: true }).click();
+    await expect(page.locator('#liste-name-fehler')).toBeVisible();
+    await expect(nameInput).toHaveAttribute('aria-invalid', 'true');
+    await expect(nameInput).toHaveAttribute('aria-describedby', 'liste-name-fehler');
+
+    // Großer Zurück-Button führt zurück zur Startseite
+    await page.getByRole('button', { name: 'Zurück' }).click();
+    await expect(page.getByRole('button', { name: 'WG-Haushalt', exact: true })).toBeVisible();
+  });
+});

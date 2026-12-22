@@ -79,7 +79,7 @@ export function ErledigtButton({
               cy="27"
               r={RADIUS}
               fill="none"
-              stroke="#C98A00"
+              stroke="#B87B00"
               strokeWidth="4.4"
               strokeLinecap="butt"
               strokeDasharray={`${gelbLaenge} ${UMFANG}`}

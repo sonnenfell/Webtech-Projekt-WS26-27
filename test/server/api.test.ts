@@ -713,8 +713,9 @@ describe('PflegeRunde Web-API (In-Memory)', () => {
       expect(buero.zugangscodes).toEqual([]);
     });
 
-    it('erlaubt Liste anlegen (201 + Location), PATCH und DELETE nur für Admins', async () => {
+    it('erlaubt Liste anlegen (201 + Location), GET, PATCH und DELETE mit rollenbasiertem Zugriff', async () => {
       const lisaCookie = await anmeldenAls('Lisa');
+      const petraCookie = await anmeldenAls('Petra');
       const erstellt = await fetch(`${baseUrl}/api/listen`, {
         method: 'POST',
         headers: { 'Content-Type': 'application/json', Cookie: lisaCookie },
@@ -722,9 +723,30 @@ describe('PflegeRunde Web-API (In-Memory)', () => {
       });
       expect(erstellt.status).toBe(201);
       const neueListe = (await erstellt.json()) as PflegeListeAntwort;
-      expect(erstellt.headers.get('location')).toBe(`/api/listen/${neueListe.id}`);
+      const listeLocation = erstellt.headers.get('location');
+      expect(listeLocation).toBe(`/api/listen/${neueListe.id}`);
       expect(neueListe.name).toBe('Balkon-Oase');
       expect(neueListe.mitglieder[0].rolle).toBe('admin');
+
+      // Location-Header direkt per GET auflösbar -> 200 + no-store
+      const getNeu = await fetch(`${baseUrl}${listeLocation}`, {
+        headers: { Cookie: lisaCookie },
+      });
+      expect(getNeu.status).toBe(200);
+      expect(getNeu.headers.get('cache-control')).toBe('no-store');
+      expect(await getNeu.json()).toEqual(neueListe);
+
+      // Unangemeldet -> 401, Fremde -> 403, Mitglied sieht keine Zugangscodes, Admin schon
+      expect((await fetch(`${baseUrl}/api/listen/liste-wg-haushalt`)).status).toBe(401);
+      expect(
+        (await fetch(`${baseUrl}/api/listen/liste-wg-haushalt`, { headers: { Cookie: petraCookie } }))
+          .status,
+      ).toBe(403);
+      const getWgAlsLisa = await fetch(`${baseUrl}/api/listen/liste-wg-haushalt`, {
+        headers: { Cookie: lisaCookie },
+      });
+      expect(getWgAlsLisa.status).toBe(200);
+      expect(((await getWgAlsLisa.json()) as PflegeListeAntwort).zugangscodes).toEqual([]);
 
       // Lisa ist in WG-Haushalt nur Mitglied -> 403 bei PATCH und DELETE
       const verboten = await fetch(`${baseUrl}/api/listen/liste-wg-haushalt`, {
@@ -740,8 +762,16 @@ describe('PflegeRunde Web-API (In-Memory)', () => {
       });
       expect(delVerboten.status).toBe(403);
 
-      // Admin Max darf PATCH ausführen -> 200
+      // Admin Max darf Liste inkl. Codes per GET lesen und PATCH ausführen -> 200
       const maxCookie = await anmeldenAls('Max');
+      const getWgAlsMax = await fetch(`${baseUrl}/api/listen/liste-wg-haushalt`, {
+        headers: { Cookie: maxCookie },
+      });
+      expect(getWgAlsMax.status).toBe(200);
+      expect(
+        ((await getWgAlsMax.json()) as PflegeListeAntwort).zugangscodes.length,
+      ).toBeGreaterThan(0);
+
       const okPatch = await fetch(`${baseUrl}/api/listen/liste-wg-haushalt`, {
         method: 'PATCH',
         headers: { 'Content-Type': 'application/json', Cookie: maxCookie },
@@ -755,15 +785,27 @@ describe('PflegeRunde Web-API (In-Memory)', () => {
       expect(gepatcht.name).toBe('WG Koblenz Neu');
       expect(gepatcht.codeEinstellungen).toEqual({ einmalig: true, begrenztAuf24h: false });
 
-      // Lisa darf ihre eigene neue Liste wieder löschen -> 204
+      // Lisa darf ihre eigene neue Liste wieder löschen -> 204, danach GET -> 404
       const okDelete = await fetch(`${baseUrl}/api/listen/${neueListe.id}`, {
         method: 'DELETE',
         headers: { Cookie: lisaCookie },
       });
       expect(okDelete.status).toBe(204);
       expect(await store.findeListeDokumentNachId(neueListe.id)).toBeNull();
+      expect(
+        (await fetch(`${baseUrl}${listeLocation}`, { headers: { Cookie: lisaCookie } })).status,
+      ).toBe(404);
 
-      // Unbekannte Liste -> 404, ungültige ID -> 400
+      // Unbekannte Liste -> 404, ungültige ID -> 400 (für GET & PATCH)
+      expect(
+        (await fetch(`${baseUrl}/api/listen/gibts-nicht`, { headers: { Cookie: maxCookie } }))
+          .status,
+      ).toBe(404);
+      expect(
+        (await fetch(`${baseUrl}/api/listen/id$ungueltig`, { headers: { Cookie: maxCookie } }))
+          .status,
+      ).toBe(400);
+
       expect(
         (
           await fetch(`${baseUrl}/api/listen/gibts-nicht`, {
@@ -1177,10 +1219,38 @@ describe('PflegeRunde Web-API (In-Memory)', () => {
       });
       expect(codeRes.status).toBe(201);
       const neuerCode = (await codeRes.json()) as Zugangscode;
-      expect(codeRes.headers.get('location')).toBe(
-        `/api/listen/liste-wg-haushalt/codes/${neuerCode.id}`,
-      );
+      const codeLocation = codeRes.headers.get('location');
+      expect(codeLocation).toBe(`/api/listen/liste-wg-haushalt/codes/${neuerCode.id}`);
       expect(neuerCode.code).toMatch(/^[A-Z2-9]{4}-[A-Z2-9]{4}$/);
+
+      // GET auf Location-Header liefert für Admin 200 + no-store, für Mitglied/Fremde 403
+      const getCodeAdmin = await fetch(`${baseUrl}${codeLocation}`, {
+        headers: { Cookie: maxCookie },
+      });
+      expect(getCodeAdmin.status).toBe(200);
+      expect(getCodeAdmin.headers.get('cache-control')).toBe('no-store');
+      expect(await getCodeAdmin.json()).toEqual(neuerCode);
+
+      expect(
+        (await fetch(`${baseUrl}${codeLocation}`, { headers: { Cookie: lisaCookie } })).status,
+      ).toBe(403);
+      expect(
+        (await fetch(`${baseUrl}${codeLocation}`, { headers: { Cookie: petraCookie } })).status,
+      ).toBe(403);
+      expect(
+        (
+          await fetch(`${baseUrl}/api/listen/liste-wg-haushalt/codes/code-gibts-nicht`, {
+            headers: { Cookie: maxCookie },
+          })
+        ).status,
+      ).toBe(404);
+      expect(
+        (
+          await fetch(`${baseUrl}/api/listen/liste-wg-haushalt/codes/code$ungueltig`, {
+            headers: { Cookie: maxCookie },
+          })
+        ).status,
+      ).toBe(400);
 
       expect(
         (
@@ -1190,6 +1260,10 @@ describe('PflegeRunde Web-API (In-Memory)', () => {
           })
         ).status,
       ).toBe(204);
+
+      expect(
+        (await fetch(`${baseUrl}${codeLocation}`, { headers: { Cookie: maxCookie } })).status,
+      ).toBe(404);
 
       const beitritt1 = await fetch(`${baseUrl}/api/listen/beitreten`, {
         method: 'POST',
@@ -1332,6 +1406,81 @@ describe('PflegeRunde Web-API (In-Memory)', () => {
           })
         ).status,
       ).toBe(404);
+    });
+  });
+
+  describe('Konsistente 201-Location-Header', () => {
+    it('löst alle fünf 201-Location-Header (register, listen, bilder, eintraege, codes) per GET mit 200 auf', async () => {
+      const regRes = await fetch(`${baseUrl}/api/auth/register`, {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({
+          name: 'LocationTester',
+          email: 'location@beispiel.de',
+          passwort: 'SicherPassword1!',
+        }),
+      });
+      expect(regRes.status).toBe(201);
+      const regLoc = regRes.headers.get('location');
+      expect(regLoc).toBe('/api/auth/me');
+      const cookie = extrahiereCookiePaar(regRes);
+      expect((await fetch(`${baseUrl}${regLoc}`, { headers: { Cookie: cookie } })).status).toBe(
+        200,
+      );
+
+      const listeRes = await fetch(`${baseUrl}/api/listen`, {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json', Cookie: cookie },
+        body: JSON.stringify({ name: 'Location-Liste' }),
+      });
+      expect(listeRes.status).toBe(201);
+      const listeLoc = listeRes.headers.get('location');
+      expect(listeLoc).toMatch(/^\/api\/listen\/liste-/);
+      expect((await fetch(`${baseUrl}${listeLoc}`, { headers: { Cookie: cookie } })).status).toBe(
+        200,
+      );
+
+      const bildRes = await fetch(`${baseUrl}${listeLoc}/bilder`, {
+        method: 'POST',
+        headers: { 'Content-Type': 'image/png', Cookie: cookie },
+        body: PNG_TEST_BYTES,
+      });
+      expect(bildRes.status).toBe(201);
+      const bildLoc = bildRes.headers.get('location');
+      expect(bildLoc).toMatch(/^\/api\/bilder\/bild-/);
+      expect((await fetch(`${baseUrl}${bildLoc}`, { headers: { Cookie: cookie } })).status).toBe(
+        200,
+      );
+
+      const eintragRes = await fetch(`${baseUrl}${listeLoc}/eintraege`, {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json', Cookie: cookie },
+        body: JSON.stringify({
+          name: 'Location-Pflanze',
+          kategorie: 'pflanze',
+          standort: 'Flur',
+          aufgabe: 'Gießen',
+          intervall: { typ: 'taeglich', uhrzeiten: ['09:00'], wochentage: [0], woechentag: 0 },
+          foto: bildLoc,
+        }),
+      });
+      expect(eintragRes.status).toBe(201);
+      const eintragLoc = eintragRes.headers.get('location');
+      expect(eintragLoc).toMatch(/^\/api\/listen\/liste-.*\/eintraege\/eintrag-/);
+      expect(
+        (await fetch(`${baseUrl}${eintragLoc}`, { headers: { Cookie: cookie } })).status,
+      ).toBe(200);
+
+      const codeRes = await fetch(`${baseUrl}${listeLoc}/codes`, {
+        method: 'POST',
+        headers: { Cookie: cookie },
+      });
+      expect(codeRes.status).toBe(201);
+      const codeLoc = codeRes.headers.get('location');
+      expect(codeLoc).toMatch(/^\/api\/listen\/liste-.*\/codes\/code-/);
+      expect((await fetch(`${baseUrl}${codeLoc}`, { headers: { Cookie: cookie } })).status).toBe(
+        200,
+      );
     });
   });
 });

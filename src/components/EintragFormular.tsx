@@ -69,6 +69,9 @@ export function EintragFormular({
     eintrag?.zuletztErledigtVon ?? aktuellerBenutzer.name,
   );
   const [fehler, setFehler] = useState('');
+  const [fehlerTyp, setFehlerTyp] = useState<'pflichtfelder' | 'datum' | 'foto' | 'server' | null>(
+    null,
+  );
   const [sendet, setSendet] = useState(false);
 
   const beschaeftigt = speichert || sendet;
@@ -85,6 +88,7 @@ export function EintragFormular({
     const datei = event.target.files?.[0];
     if (!datei) return;
     setFehler('');
+    setFehlerTyp(null);
     try {
       const blob = await verarbeiteFotoDatei(datei);
       setFotoDatei(blob);
@@ -95,6 +99,7 @@ export function EintragFormular({
       }
     } catch (err) {
       setFehler(err instanceof Error ? err.message : 'Foto konnte nicht geladen werden.');
+      setFehlerTyp('foto');
     }
   }
 
@@ -102,6 +107,7 @@ export function EintragFormular({
     event.preventDefault();
     if (!name.trim() || !standort.trim() || !aufgabe.trim()) {
       setFehler('Bitte fülle Bezeichnung, Standort und Aufgabe aus.');
+      setFehlerTyp('pflichtfelder');
       return;
     }
 
@@ -128,6 +134,7 @@ export function EintragFormular({
       const korrigiertesDatum = zuletztLokal ? new Date(zuletztLokal) : new Date();
       if (Number.isNaN(korrigiertesDatum.getTime())) {
         setFehler('Bitte gib ein gültiges Datum für die letzte Erledigung an.');
+        setFehlerTyp('datum');
         return;
       }
       payload.zuletztErledigtAm = korrigiertesDatum.toISOString();
@@ -142,6 +149,7 @@ export function EintragFormular({
     }
 
     setFehler('');
+    setFehlerTyp(null);
     setSendet(true);
     try {
       await onSpeichern(payload);
@@ -151,6 +159,7 @@ export function EintragFormular({
           ? err.message
           : 'Der Eintrag konnte nicht gespeichert werden.',
       );
+      setFehlerTyp('server');
     } finally {
       setSendet(false);
     }
@@ -160,6 +169,17 @@ export function EintragFormular({
     new Set([aktuellerBenutzer.name, ...mitgliederNamen, zuletztVon].filter(Boolean)),
   );
   const angezeigtesFoto = vorschauUrl ?? loeseFotoUrlAuf(foto);
+  const nameUngueltig = (fehlerTyp === 'pflichtfelder' && !name.trim()) || fehlerTyp === 'server';
+  const standortUngueltig =
+    (fehlerTyp === 'pflichtfelder' && !standort.trim()) || fehlerTyp === 'server';
+  const aufgabeUngueltig =
+    (fehlerTyp === 'pflichtfelder' && !aufgabe.trim()) || fehlerTyp === 'server';
+  const fotoUngueltig = fehlerTyp === 'foto';
+  const datumUngueltig =
+    fehlerTyp === 'datum' &&
+    !neu &&
+    Boolean(zuletztLokal) &&
+    Number.isNaN(new Date(zuletztLokal).getTime());
 
   return (
     <section className="formular-seite">
@@ -173,12 +193,14 @@ export function EintragFormular({
           <input
             id="eintrag-name"
             type="text"
-            className="feld-eingabe"
+            className={`feld-eingabe${nameUngueltig ? ' feld-eingabe--fehler' : ''}`}
             required
             disabled={beschaeftigt}
             placeholder="z. B. Katze Minka oder Monstera"
             value={name}
             onChange={(event) => setName(event.target.value)}
+            aria-invalid={nameUngueltig}
+            aria-describedby={nameUngueltig ? 'eintrag-fehler' : undefined}
           />
         </div>
 
@@ -217,12 +239,14 @@ export function EintragFormular({
           <input
             id="eintrag-standort"
             type="text"
-            className="feld-eingabe"
+            className={`feld-eingabe${standortUngueltig ? ' feld-eingabe--fehler' : ''}`}
             required
             disabled={beschaeftigt}
             placeholder="z. B. Küche am Fenster"
             value={standort}
             onChange={(event) => setStandort(event.target.value)}
+            aria-invalid={standortUngueltig}
+            aria-describedby={standortUngueltig ? 'eintrag-fehler' : undefined}
           />
         </div>
 
@@ -241,6 +265,8 @@ export function EintragFormular({
                   className="visuell-versteckt"
                   disabled={beschaeftigt}
                   onChange={beiFotoAuswahl}
+                  aria-invalid={fotoUngueltig}
+                  aria-describedby={fotoUngueltig ? 'eintrag-fehler' : undefined}
                 />
               </label>
               <span className={styles.fotoDateiname}>{fotoName}</span>
@@ -283,12 +309,14 @@ export function EintragFormular({
           <input
             id="eintrag-aufgabe"
             type="text"
-            className="feld-eingabe"
+            className={`feld-eingabe${aufgabeUngueltig ? ' feld-eingabe--fehler' : ''}`}
             required
             disabled={beschaeftigt}
             placeholder="z. B. 500 ml gießen oder füttern"
             value={aufgabe}
             onChange={(event) => setAufgabe(event.target.value)}
+            aria-invalid={aufgabeUngueltig}
+            aria-describedby={aufgabeUngueltig ? 'eintrag-fehler' : undefined}
           />
         </div>
 
@@ -315,10 +343,12 @@ export function EintragFormular({
                 <input
                   id="zuletzt-zeit"
                   type="datetime-local"
-                  className="feld-eingabe"
+                  className={`feld-eingabe${datumUngueltig ? ' feld-eingabe--fehler' : ''}`}
                   disabled={beschaeftigt}
                   value={zuletztLokal}
                   onChange={(event) => setZuletztLokal(event.target.value)}
+                  aria-invalid={datumUngueltig}
+                  aria-describedby={datumUngueltig ? 'eintrag-fehler' : undefined}
                 />
               </div>
               <div>
@@ -344,7 +374,7 @@ export function EintragFormular({
         )}
 
         {fehler && (
-          <p className="formular-fehlerbox" role="alert">
+          <p id="eintrag-fehler" className="formular-fehlerbox" role="alert">
             {fehler}
           </p>
         )}

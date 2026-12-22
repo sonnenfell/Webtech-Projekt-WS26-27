@@ -221,11 +221,9 @@ export function IntervallAuswahl({
                     );
                   })}
                 </div>
-                {tagHinweis && (
-                  <p className={styles.hinweis} role="status">
-                    {tagHinweis}
-                  </p>
-                )}
+                <div role="status" aria-live="polite" aria-atomic="true">
+                  {tagHinweis && <p className={styles.hinweis}>{tagHinweis}</p>}
+                </div>
               </fieldset>
             )}
           </div>

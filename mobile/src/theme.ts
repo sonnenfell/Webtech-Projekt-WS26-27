@@ -21,7 +21,7 @@ export const farben = {
   gruenText: '#225420',
   gruenFlaeche: '#EAF3E9',
 
-  gelbRing: '#C98A00',
+  gelbRing: '#B87B00',
   gelbFlaeche: '#FAF6E4',
   gelbKnopf: '#F2B705',
   gelbKnopfRahmen: '#8A6000',

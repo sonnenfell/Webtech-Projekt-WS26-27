@@ -234,6 +234,19 @@ export function erstelleListenRouter(
     }
   });
 
+  // GET /api/listen/:listeId (alle Listenmitglieder; Zugangscodes nur für Admins)
+  router.get('/:listeId', async (req, res, next) => {
+    try {
+      const zugriff = await ladeListeMitZugriff(store, req.params.listeId, res);
+      if (!zugriff) return;
+
+      const antwort = await store.reichereListeAn(zugriff.liste, zugriff.benutzer.id);
+      res.status(200).json(antwort);
+    } catch (fehler) {
+      next(fehler);
+    }
+  });
+
   // PATCH /api/listen/:listeId (nur Admin)
   router.patch('/:listeId', async (req, res, next) => {
     try {
@@ -658,6 +671,33 @@ export function erstelleListenRouter(
         `/api/listen/${encodeURIComponent(liste.id)}/codes/${encodeURIComponent(neuerCode.id)}`,
       );
       res.status(201).json(neuerCode);
+    } catch (fehler) {
+      next(fehler);
+    }
+  });
+
+  // GET /api/listen/:listeId/codes/:codeId (nur Admin)
+  router.get('/:listeId/codes/:codeId', async (req, res, next) => {
+    try {
+      const codeIdPruefung = validiereIdParameter(req.params.codeId, 'Code-ID');
+      if (!codeIdPruefung.ok) {
+        res.status(400).json({ error: codeIdPruefung.fehler });
+        return;
+      }
+
+      const zugriff = await ladeListeMitZugriff(store, req.params.listeId, res, {
+        nurAdmin: true,
+        adminFehler: 'Nur Verwalter dürfen Zugangscodes abrufen.',
+      });
+      if (!zugriff) return;
+
+      const code = zugriff.liste.zugangscodes.find((c) => c.id === codeIdPruefung.wert);
+      if (!code) {
+        res.status(404).json({ error: 'Zugangscode wurde nicht gefunden.' });
+        return;
+      }
+
+      res.status(200).json(code);
     } catch (fehler) {
       next(fehler);
     }
