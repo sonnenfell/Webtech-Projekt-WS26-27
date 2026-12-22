@@ -22,7 +22,8 @@ export interface AppOptionen {
   rateLimit?: RateLimitOptionen | false;
 }
 
-const STANDARD_ORIGIN = 'http://localhost:5173';
+const STANDARD_ORIGINS = ['http://localhost:5173', 'http://localhost:8081'];
+const ZUSTANDSAENDERNDE_METHODEN = new Set(['POST', 'PUT', 'PATCH', 'DELETE']);
 
 /** Parst TRUST_PROXY ("false"/"0", "true", positive Hop-Anzahl oder Proxy-Bereich), Standard: false. */
 export function parseTrustProxy(rohWert: string | undefined): boolean | number | string {
@@ -44,11 +45,11 @@ function normalisiereErlaubteOrigins(eintraege: string[]): string[] {
     .map((eintrag) => eintrag.trim())
     .filter((eintrag) => eintrag.length > 0 && eintrag !== '*');
 
-  return origins.length > 0 ? origins : [STANDARD_ORIGIN];
+  return origins.length > 0 ? origins : [...STANDARD_ORIGINS];
 }
 
 function parseErlaubteOrigins(rohWert: string | undefined): string[] {
-  const quelle = rohWert && rohWert.trim().length > 0 ? rohWert : STANDARD_ORIGIN;
+  const quelle = rohWert && rohWert.trim().length > 0 ? rohWert : STANDARD_ORIGINS.join(',');
   return normalisiereErlaubteOrigins(quelle.split(','));
 }
 
@@ -57,6 +58,14 @@ export function createApp(store: PflegeStore, options: AppOptionen = {}): Expres
   const app = express();
   app.disable('x-powered-by');
   app.set('trust proxy', options.trustProxy ?? parseTrustProxy(process.env.TRUST_PROXY));
+
+  // Globale Sicherheitsheader für alle API-Antworten
+  app.use((_req, res, next) => {
+    res.setHeader('X-Content-Type-Options', 'nosniff');
+    res.setHeader('X-Frame-Options', 'DENY');
+    res.setHeader('Referrer-Policy', 'no-referrer');
+    next();
+  });
 
   const erlaubteOrigins =
     options.allowedOrigins && options.allowedOrigins.length > 0
@@ -75,9 +84,25 @@ export function createApp(store: PflegeStore, options: AppOptionen = {}): Expres
         callback(null, false);
       },
       credentials: true,
+      allowedHeaders: ['Content-Type', 'Authorization', 'X-Auth-Mode'],
       exposedHeaders: ['Location', 'Retry-After'],
     }),
   );
+
+  // CSRF-Origin-Schutz: cors() unterdrückt nur Response-Header; fremde Origins werden bei Schreibzugriffen aktiv geblockt.
+  app.use((req, res, next) => {
+    const origin = req.headers.origin;
+    if (
+      ZUSTANDSAENDERNDE_METHODEN.has(req.method) &&
+      typeof origin === 'string' &&
+      origin.length > 0 &&
+      !erlaubteOrigins.includes(origin)
+    ) {
+      res.status(403).json({ error: 'Anfrage von nicht erlaubtem Origin abgelehnt.' });
+      return;
+    }
+    next();
+  });
 
   app.use(express.json({ limit: '2mb' }));
 

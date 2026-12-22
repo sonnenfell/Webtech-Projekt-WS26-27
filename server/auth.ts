@@ -11,6 +11,10 @@ export type CookieSecureModus = 'auto' | boolean;
 
 const SCRYPT_KEYLEN = 64;
 
+/** Gültiger Dummy-Hash (Zufallswert mit 16-Byte-Salt + 64-Byte-scrypt-Hash) gegen Timing-Seitenkanäle beim Login. */
+export const DUMMY_PASSWORT_HASH =
+  'd00168a9d8e3e515fd243761b73834cf:44732a32008c31797696921002f68517a7be4f7e385e56b29d456e85ce20a9cabf8f6edf67003456adc11d05eb58e6e5a6b39b4e586780fe3e741fd9c297c4c2';
+
 function scryptAsync(passwort: string, salt: string): Promise<Buffer> {
   return new Promise((resolve, reject) => {
     scrypt(passwort, salt, SCRYPT_KEYLEN, (err, derivedKey) => {
@@ -51,9 +55,9 @@ export function erzeugeSessionToken(): string {
   return randomBytes(32).toString('hex');
 }
 
-/** Parst den HTTP-Cookie-Header ohne Zusatzpakete in ein Schlüssel-Wert-Objekt. */
+/** Parst den HTTP-Cookie-Header ohne Prototype-Kollisionen (Object.create(null)). */
 export function parseCookies(cookieHeader: string | undefined): Record<string, string> {
-  const ergebnis: Record<string, string> = {};
+  const ergebnis = Object.create(null) as Record<string, string>;
   if (!cookieHeader) return ergebnis;
 
   for (const paar of cookieHeader.split(';')) {
@@ -69,6 +73,26 @@ export function parseCookies(cookieHeader: string | undefined): Record<string, s
     }
   }
   return ergebnis;
+}
+
+/**
+ * Extrahiert das Session-Token bevorzugt aus `Authorization: Bearer <token>`
+ * (für native Mobile-Clients) und fällt ansonsten auf das HttpOnly-Session-Cookie zurück.
+ */
+export function extrahiereSessionToken(req: Request): string | null {
+  const authHeader = req.headers.authorization;
+  if (typeof authHeader === 'string' && authHeader.trim().length > 0) {
+    const teile = authHeader.trim().split(/\s+/);
+    if (teile.length === 2 && teile[0]?.toLowerCase() === 'bearer') {
+      const token = teile[1]?.trim() ?? '';
+      return token.length > 0 && token.length <= 256 ? token : null;
+    }
+    return null;
+  }
+
+  const cookies = parseCookies(req.headers.cookie);
+  const cookieToken = cookies[SESSION_COOKIE_NAME];
+  return cookieToken && cookieToken.length <= 256 ? cookieToken : null;
 }
 
 /** Wertet COOKIE_SECURE ('true'/'1', 'false'/'0', sonst 'auto') für HTTP & HTTPS-Proxy aus. */
@@ -143,7 +167,7 @@ export function holeAngemeldetenBenutzer(res: Response): BenutzerOeffentlich {
 
 /**
  * Middleware-Factory zur Sitzungsprüfung:
- * - liest das Session-Cookie
+ * - liest das Session-Token (Authorization: Bearer oder HttpOnly-Session-Cookie)
  * - prüft gültige, nicht abgelaufene Sitzung + zugehörigen Benutzer (ohne passwortHash)
  * - setzt res.locals.benutzer und res.locals.sessionToken
  * - antwortet bei fehlender oder ungültiger Sitzung mit 401
@@ -151,8 +175,7 @@ export function holeAngemeldetenBenutzer(res: Response): BenutzerOeffentlich {
 export function erstelleAnmeldungPruefen(store: PflegeStore): RequestHandler {
   return async (req, res, next) => {
     try {
-      const cookies = parseCookies(req.headers.cookie);
-      const token = cookies[SESSION_COOKIE_NAME];
+      const token = extrahiereSessionToken(req);
 
       if (!token) {
         res.status(401).json({ error: 'Anmeldung erforderlich.' });

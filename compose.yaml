@@ -12,6 +12,24 @@ services:
         condition: service_healthy
     restart: unless-stopped
 
+  mobile:
+    build:
+      context: ./mobile
+      args:
+        EXPO_PUBLIC_API_URL: http://localhost:3001
+    ports:
+      - "8082:8081"
+    depends_on:
+      api:
+        condition: service_healthy
+    healthcheck:
+      test: ["CMD", "wget", "-qO-", "http://127.0.0.1:8081/"]
+      interval: 5s
+      timeout: 5s
+      retries: 10
+      start_period: 5s
+    restart: unless-stopped
+
   api:
     build:
       context: .
@@ -23,7 +41,7 @@ services:
       NODE_ENV: production
       MONGODB_URL: mongodb://mongo:27017
       MONGODB_DB: pflegerunde
-      CORS_ORIGIN: http://localhost:8080
+      CORS_ORIGIN: http://localhost:8080,http://localhost:8081,http://localhost:8082
       COOKIE_SECURE: auto
       # Demo-Konten sind im Produktionsmodus standardmäßig deaktiviert;
       # für lokale Demo-Starts mit `SEED_DEMO=true docker compose up` aktivieren.

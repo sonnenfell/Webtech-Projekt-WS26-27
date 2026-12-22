@@ -1,6 +1,6 @@
 # PflegeRunde (Webtech-Projekt WiSe 2026/27)
 
-**PflegeRunde** ist eine responsive Full-Stack-Webanwendung zur gemeinsamen Organisation von Pflanzen- und Haustierpflege in Wohngemeinschaften, Büros und Familien. Das Projekt entstand im Rahmen des Moduls *Webtechnologien und mobile Anwendungen* (WiSe 2026/27) auf Basis des Figma-Konzepts (Aufgabe 1), des React-Frontends (Aufgabe 2), der Express-/MongoDB-Web-API mit Authentifizierung (Aufgabe 3) sowie der Docker-Containerisierung (Aufgabe 4).
+**PflegeRunde** ist eine responsive Full-Stack-Webanwendung inklusive mobiler App (React Native / Expo) zur gemeinsamen Organisation von Pflanzen- und Haustierpflege in Wohngemeinschaften, Büros und Familien. Das Projekt entstand im Rahmen des Moduls *Webtechnologien und mobile Anwendungen* (WiSe 2026/27) auf Basis des Figma-Konzepts (Aufgabe 1), des React-Frontends (Aufgabe 2), der Express-/MongoDB-Web-API mit Authentifizierung (Aufgabe 3), der Docker-Containerisierung (Aufgabe 4) sowie der mobilen Anwendung mit React Native / Expo Router (Aufgabe 5).
 
 ## Umgesetzte Funktionen und Screens
 
@@ -31,18 +31,46 @@ Beim ersten Start des Servers gegen eine leere MongoDB-Datenbank legt das Seed-S
 
 - **Gemeinsame Fachlogik (`shared/`)**: Typen (`shared/types.ts`), Intervall-/Fälligkeitsberechnung (`shared/intervall.ts`) und Zugangscode-Hilfsfunktionen (`shared/codes.ts`) werden ohne Duplizierung von Frontend und Backend genutzt.
 - **Frontend (`src/`)**: React 19, TypeScript (`strict: true`) und Vite, entflochten in API-Client (`src/api/client.ts`), Custom Hooks (`src/hooks/useHashRoute.ts`, `src/hooks/usePflegeDaten.ts`), modulare Komponenten (`src/components/`) mit CSS Modules (`*.module.css`) und gemeinsame Design-Tokens (`src/index.css`, `src/styles/shared.css`).
-- **Backend (`server/`)**: Node.js 22+ mit Express 5 und nativer TypeScript-Ausführung (`node server/server.ts`, `strict: true`), gezielter CORS-Konfiguration (`credentials: true`, ohne Wildcard `*`), konfigurierbarem `trust proxy` (`TRUST_PROXY`, Standard `false`) und `COOKIE_SECURE`, über MongoDB verteiltem Rate-Limiting (`429`), zentraler Auth-Middleware (`anmeldungPruefen`), `Cache-Control: no-store` auf privaten Endpunkten inklusive `/api/bilder/:bildId`, `Location`-Headern bei `201 Created`, serverseitiger Eingabe- und Magic-Byte-Validierung, Upload-Quoten/TTL sowie rollenbasierter Autorisierung (`admin` vs. `mitglied`).
+- **Backend (`server/`)**: Node.js 22+ mit Express 5 und nativer TypeScript-Ausführung (`node server/server.ts`, `strict: true`), gezielter Multi-Origin-CORS-Konfiguration (`credentials: true`, ohne Wildcard `*`), aktiver CSRF-`Origin`-Prüfung für schreibende Methoden (`POST`/`PUT`/`PATCH`/`DELETE`), globalen Sicherheitsheadern (`X-Content-Type-Options`, `X-Frame-Options`, `Referrer-Policy`), Dual-Auth (`HttpOnly`-Cookie im Browser, optional `Authorization: Bearer <token>` per `X-Auth-Mode: bearer` für native Mobile-Clients), Dummy-Hash-Verifikation gegen Timing-Seitenkanäle beim Login, konfigurierbarem `trust proxy` (`TRUST_PROXY`, Standard `false`) und `COOKIE_SECURE`, über MongoDB verteiltem Rate-Limiting (`429`), zentraler Auth-Middleware (`anmeldungPruefen`), `Cache-Control: no-store` auf privaten Endpunkten inklusive `/api/bilder/:bildId`, `Location`-Headern bei `201 Created`, serverseitiger Eingabe- und Magic-Byte-Validierung, Upload-Quoten/TTL sowie rollenbasierter Autorisierung (`admin` vs. `mitglied`).
 - **Datenbank (MongoDB)**: Offizieller `mongodb`-Treiber mit atomaren Updates (`$set`, `$unset`, `$push`, `$pull`, `$inc`, `findOneAndUpdate`) über die fünf Collections `benutzer`, `listen` (Einträge und Zugangscodes eingebettet, Mitglieder per `userId` referenziert), `sitzungen` (inkl. TTL-Index), `bilder` (ausgelagerte binäre Standortfotos als BSON `Binary` mit Eintragsbindung und Upload-TTL statt Base64 im Listendokument) und `rate_limits` (replikaübergreifende Rate-Limit-Fenster mit TTL-Index).
-- **Barrierefreiheit und Qualität**: Semantisches HTML5, WCAG-AA-Kontraste, Fokusfalle in modalen Dialogen (`role="alertdialog"`), Tastaturbedienbarkeit sowie automatisierte Frontend-, API- und MongoDB-Tests.
+- **Barrierefreiheit und Qualität**: Semantisches HTML5, WCAG-AA-Kontraste, Fokusfalle in modalen Dialogen (`role="alertdialog"`), Tastaturbedienbarkeit sowie automatisierte Frontend-, API-, Mobile-Domain-Paritäts- und MongoDB-Tests.
+
+## Mobile Anwendung (`mobile/` · Aufgabe 5)
+
+Ergänzend zur React-Webanwendung liegt im Unterordner `mobile/` eine eigenständige **React-Native-App mit Expo (SDK 58) und Expo Router** (`src/app/`). Sie teilt sich dieselbe REST-API und MongoDB-Datenbank wie das Web-Frontend.
+
+- **Screens & Navigation**:
+  - `anmelden` (Login, Registrierung & Demo-Schnellzugänge; Weiterleitung bei aktiver Sitzung)
+  - `index` (Startseite mit aktiver Liste, Listen-Wechsler-Pills, `react-native-svg`-Fortschrittsringen, Pull-to-Refresh, Focus-Refresh, Rückgängig-Banner & Fehler-Retry)
+  - `eintrag/[id]` (Detailansicht mit Frischabruf per `GET /api/listen/:listeId/eintraege/:id`, Standortfoto, Erledigt-Button, Bearbeiten & Löschdialog)
+  - `neu` & `eintrag/[id]/bearbeiten` (gemeinsames Formular mit ausklappbarer `IntervallAuswahl`, `expo-image-picker`-Foto-Upload & Status-Korrektur)
+  - `einstellungen` (rollenbasierte Verwaltung von Name, Mitgliedern/Rollen, `Switch`-Code-Optionen, `expo-clipboard`-Kopieren & Listenlöschung/Verlassen)
+  - `liste-neu` & `liste-beitreten` (neue Liste erstellen bzw. per Zugangscode beitreten)
+- **Dual-Auth (`mobile/src/api.ts`)**: Im Browser (`Platform.OS === 'web'`) werden ausschließlich `HttpOnly`-Cookies (`credentials: 'include'`) verwendet – kein Token gelangt in JavaScript oder `localStorage`. Auf iOS/Android sendet der Client `X-Auth-Mode: bearer`, speichert das Token verschlüsselt über `expo-secure-store` und hängt `Authorization: Bearer <token>` an geschützte API- und Bild-Anfragen an.
+- **Konfiguration (`EXPO_PUBLIC_API_URL`)**: Lege bei Bedarf `mobile/.env` auf Basis von `mobile/.env.example` an:
+  - Browser / Docker-Web-Ansicht: `EXPO_PUBLIC_API_URL=http://localhost:3001`
+  - Smartphone mit Expo Go: LAN-IP deines Rechners, z. B. `EXPO_PUBLIC_API_URL=http://192.168.178.20:3001`
+  - Nach jeder Änderung von `mobile/.env` den Entwicklungsserver bzw. das Docker-Image neu starten/bauen, da Expo `EXPO_PUBLIC_*` zur Build-Zeit einbettet.
+- **Lokal starten**:
+
+```bash
+cd mobile
+npm ci
+npx expo start          # Expo Go / Dev-Server auf Port 8081
+# oder direkt im Browser:
+npx expo start --web
+```
+
+- **Prüfungen (`mobile/`)**: `npx tsc --noEmit` und `npx expo export --platform web` (zusätzlich im Root via `npx vitest run test/mobile/domain.test.ts` auf 100 % Gleichheit zu `shared/` geprüft).
 
 ## Betrieb mit Docker & Docker Compose
 
-Alle drei Komponenten (**React-Frontend**, **Express-Web-API** und **MongoDB**) lassen sich unabhängig von der lokalen Node-/Datenbank-Installation reproduzierbar in getrennten Containern starten.
+Alle vier Komponenten (**React-Frontend**, **Mobile Web-Ansicht**, **Express-Web-API** und **MongoDB**) lassen sich unabhängig von der lokalen Node-/Datenbank-Installation reproduzierbar in getrennten Containern starten.
 
-### Schnellstart mit Docker Compose (Standard: 3 Container)
+### Schnellstart mit Docker Compose (Standard: 4 Container)
 
 ```bash
-# Images bauen und alle drei Container im Hintergrund starten (ohne Demo-Konten;
+# Images bauen und alle vier Container im Hintergrund starten (ohne Demo-Konten;
 # für lokale Demo-Daten stattdessen: SEED_DEMO=true docker compose up -d --build)
 docker compose up -d --build
 
@@ -54,7 +82,8 @@ docker compose down
 ```
 
 - **Frontend (`frontend`)**: Läuft unter `http://localhost:8080` (`nginx:stable-alpine`, Multi-Stage-Build aus `Dockerfile.frontend`).
-- **Web API (`api`)**: Läuft unter `http://localhost:3001` (`node:26-alpine`, `Dockerfile.api` mit `NODE_ENV=production`, `COOKIE_SECURE=auto`, `SEED_DEMO=false` als sicherer Standard, `TZ=Europe/Berlin` und Healthcheck-Abhängigkeit zu `mongo`).
+- **Mobile Web-Ansicht (`mobile`)**: Läuft unter `http://localhost:8082` (Container-Port `8081`, Multi-Stage-Build `node:26-alpine` → `nginx:stable-alpine` aus `mobile/Dockerfile`, `mobile/nginx.conf` mit SPA-Deep-Link-Fallback, `gzip`, Sicherheitsheadern und Build-Arg `EXPO_PUBLIC_API_URL=http://localhost:3001`). Durch den Multi-Stage-Build landen keine Expo-CLI-Build-Pakete im Laufzeit-Image.
+- **Web API (`api`)**: Läuft unter `http://localhost:3001` (`node:26-alpine`, `Dockerfile.api` mit `NODE_ENV=production`, `CORS_ORIGIN=http://localhost:8080,http://localhost:8081,http://localhost:8082`, `COOKIE_SECURE=auto`, `SEED_DEMO=false` als sicherer Standard, `TZ=Europe/Berlin` und Healthcheck-Abhängigkeit zu `mongo`).
 - **Datenbank (`mongo`)**: Offizielles `mongo:9`-Image, nur intern im Compose-Netzwerk unter `mongodb://mongo:27017` erreichbar, mit persistentem Volume `mongo-daten` unter `/data/db`.
 
 ### Optionales Load Balancing hinter nginx
@@ -62,7 +91,7 @@ docker compose down
 Mit `compose.loadbalancer.yaml` wird die Web API auf drei zustandslose Replikas skaliert und über einen `nginx`-Load-Balancer (`least_conn`, Konfiguration in `nginx/api.conf`, `TRUST_PROXY=1`) unter Port `3001` angesprochen. Da Sessions und Rate-Limit-Zähler zentral in MongoDB gespeichert sind, Schreibzugriffe atomar über MongoDB-Operatoren laufen und parallele Seeding-Aufrufe beim Erststart gegen `E11000`-Duplikate abgesichert sind, funktionieren Anfragen über beliebige Instanzen hinweg ohne Sticky Sessions.
 
 ```bash
-# 6 Container starten (frontend, nginx-LB, 3x api, mongo)
+# 7 Container starten (frontend, mobile, nginx-LB, 3x api, mongo)
 docker compose -f compose.yaml -f compose.loadbalancer.yaml up -d --build
 
 # Anfrageverteilung anhand der Hostnamen in den API-Logs beobachten
@@ -82,17 +111,20 @@ docker run -d --name mongo --network pflegerunde-netz -v mongo-daten:/data/db mo
 # 2. Images lokal bauen
 docker build -f Dockerfile.api -t pflegerunde-api .
 docker build -f Dockerfile.frontend -t pflegerunde-frontend .
+docker build -t pflegerunde-mobile ./mobile
 
-# 3. API- und Frontend-Container starten
+# 3. API-, Frontend- und Mobile-Container starten
 docker run -d --name api --network pflegerunde-netz -p 3001:3001 \
-  -e MONGODB_URL=mongodb://mongo:27017 -e CORS_ORIGIN=http://localhost:8080 pflegerunde-api
+  -e MONGODB_URL=mongodb://mongo:27017 \
+  -e CORS_ORIGIN=http://localhost:8080,http://localhost:8081,http://localhost:8082 pflegerunde-api
 docker run -d --name frontend --network pflegerunde-netz -p 8080:80 pflegerunde-frontend
+docker run -d --name mobile --network pflegerunde-netz -p 8082:8081 pflegerunde-mobile
 ```
 
 ### Umgesetzte Optimierungen
 
-- **Schlanke Images & stabiles Caching**: `Dockerfile.frontend` nutzt einen Multi-Stage-Build (`node:26-alpine` → `nginx:stable-alpine`) und selektive `COPY`-Anweisungen (`src/`, `shared/`, `public/`), sodass Server-Änderungen den Frontend-Build-Cache nicht invalidieren. `Dockerfile.api` entfernt in einer eigenen Build-Stage Frontend-Pakete (`react`, `react-dom`) vor dem Übertragen der Produktions-Abhängigkeiten, setzt `tzdata` mit `TZ=Europe/Berlin` und läuft als Nicht-Root-User (`USER node`).
-- **nginx-Frontend (`nginx/frontend.conf`)**: `try_files` als allgemeiner SPA-Fallback für direkt angefragte Nicht-Hash-Pfade (die App selbst verwendet Hash-Routing `#/...`), `gzip`-Komprimierung (Green-Software-Pattern) sowie `Cache-Control: public, max-age=31536000, immutable` auf gehashte `/assets/`-Dateien bei `no-cache` für `index.html`.
+- **Schlanke Images & stabiles Caching**: `Dockerfile.frontend` und `mobile/Dockerfile` nutzen Multi-Stage-Builds (`node:26-alpine` → `nginx:stable-alpine`), sodass Build-Tooling (inkl. Expo-CLI-Build-Abhängigkeiten) nicht im Laufzeit-Image landet. `.dockerignore` schließt `mobile` aus den Root-Images aus. `Dockerfile.api` entfernt in einer eigenen Build-Stage Frontend-Pakete (`react`, `react-dom`) vor dem Übertragen der Produktions-Abhängigkeiten, setzt `tzdata` mit `TZ=Europe/Berlin` und läuft als Nicht-Root-User (`USER node`).
+- **nginx (`nginx/frontend.conf`, `mobile/nginx.conf`)**: `try_files` als SPA-Fallback für Deep-Links, `gzip`-Komprimierung (Green-Software-Pattern), Sicherheitsheader (`X-Content-Type-Options`, `X-Frame-Options`, `Referrer-Policy`) auf Server- und `location`-Ebene sowie `Cache-Control: public, max-age=31536000, immutable` auf gehashten Build-Assets bei `no-cache` für `index.html`.
 - **nginx-Load-Balancer (`nginx/api.conf`)**: Dynamische Docker-DNS-Auflösung (`resolver 127.0.0.11` mit `zone` und `resolve`) für skalierte bzw. neu gestartete API-Replikas ohne Neustart von `nginx` sowie `client_max_body_size 2m` für binäre Standortfoto-Uploads und JSON-Payloads.
 
 ## Lokale Einrichtung und Start
@@ -115,12 +147,13 @@ Kopiere bei Bedarf `.env.example` nach `.env` und passe die Werte an:
 | `PORT` | `3001` | Port der Express-Web-API |
 | `MONGODB_URL` | `mongodb://localhost:27017` | Verbindungs-URL zu MongoDB |
 | `MONGODB_DB` | `pflegerunde` | Datenbankname in MongoDB |
-| `FRONTEND_ORIGIN` | `http://localhost:5173` | Erlaubte Frontend-Origin(s) für CORS (kommagetrennt, kein `*`) |
+| `FRONTEND_ORIGIN` | `http://localhost:5173,http://localhost:8081` | Erlaubte Frontend-Origin(s) für CORS und CSRF-Origin-Prüfung (kommagetrennt, kein `*`; im Docker-Betrieb via `CORS_ORIGIN` um `http://localhost:8082` ergänzt) |
 | `TRUST_PROXY` | `false` | Reverse-Proxy-Vertrauenseinstellung (`false` bei Direktzugriff, `1` hinter `nginx`/Proxy) |
 | `COOKIE_SECURE` | `auto` | Steuert das `Secure`-Cookie-Attribut (`auto` über `req.secure` / `X-Forwarded-Proto`, oder `true`/`false`) |
 | `SEED_DEMO` | `true` (dev) | Legt Demo-Daten bei leerer DB an (`false` für Produktion ohne Demo-Konten) |
 | `TZ` | `Europe/Berlin` | Server-Zeitzone für einheitliche Termin- und Wochentagsberechnung |
 | `VITE_API_URL` | `http://localhost:3001` | Basis-URL der API für das Vite-Frontend |
+| `EXPO_PUBLIC_API_URL` | `http://localhost:3001` | Basis-URL der API für die mobile Expo-App (`mobile/.env` bzw. Docker-Build-Arg) |
 
 ### Starten
 
@@ -136,15 +169,15 @@ npm run dev
 
 ### Prüf- und Build-Skripte
 
-- `npm run lint`: Prüft Frontend, Shared-Modul und Backend mit ESLint.
+- `npm run lint`: Prüft Frontend, Shared-Modul, Mobile-Domain-Tests und Backend mit ESLint.
 - `npm run typecheck`: Führt die strikte TypeScript-Typprüfung (`tsc -b`, `"strict": true`) für Client, Shared und Server aus.
-- `npm test`: Führt alle Frontend-, API- und MongoDB-Integrationstests mit Vitest aus.
+- `npm test`: Führt alle Frontend-, API-, Mobile-Domain-Paritäts- und MongoDB-Integrationstests mit Vitest aus.
 - `npm run build`: Erstellt den Produktions-Build im Ordner `dist/`.
 - `test/server/api.http`: Ausführbare REST-Client-Sammlung zum direkten Testen aller Endpunkte und Fehlerfälle (`400`, `401`, `403`, `404`, `409`, `415`).
 
 ## REST-API-Übersicht
 
-Alle geschützten Routen nutzen ein `HttpOnly`-Session-Cookie (`pflegerunde_session`). Private API-Antworten (inklusive ausgelagerter Fotos) senden `Cache-Control: no-store`; `201 Created`-Antworten setzen einen `Location`-Header. Unverknüpfte Bild-Uploads laufen nach 15 Minuten automatisch per TTL ab und sind pro Liste begrenzt. Fehlerantworten liefern JSON im Format `{ "error": "..." }`.
+Alle geschützten Routen nutzen im Browser ein `HttpOnly`-Session-Cookie (`pflegerunde_session`). Native Mobile-Clients können beim Login/Registrieren über `X-Auth-Mode: bearer` zusätzlich ein Session-Token anfordern und per `Authorization: Bearer <token>` senden. Private API-Antworten (inklusive ausgelagerter Fotos) senden `Cache-Control: no-store`; `201 Created`-Antworten setzen einen `Location`-Header. Unverknüpfte Bild-Uploads laufen nach 15 Minuten automatisch per TTL ab und sind pro Liste begrenzt. Fehlerantworten liefern JSON im Format `{ "error": "..." }`.
 
 | Methode | Pfad | Auth / Rolle | Zweck | Statuscodes |
 |---|---|---|---|---|
