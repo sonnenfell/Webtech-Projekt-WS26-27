@@ -44,5 +44,10 @@
     "web": "expo start --web",
     "lint": "expo lint"
   },
+  "overrides": {
+    "css-what": "^8.1.0",
+    "minimatch": "^11.0.21",
+    "plist": "^5.2.2"
+  },
   "private": true
 }
