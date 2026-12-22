@@ -1,19 +1,62 @@
 import type {
   BenutzerDokument,
   BenutzerOeffentlich,
+  BildDokument,
+  CodeEinstellungen,
   ListenMitgliedAntwort,
+  ListenMitgliedDokument,
+  MitgliedRolle,
+  PflegeEintrag,
   PflegeListeAntwort,
   PflegeListeDokument,
   SitzungDokument,
+  Zugangscode,
 } from './types.ts';
 
-/** Speicher-Abstraktion für Benutzer, Sitzungen und Pflegelisten (MongoDB oder In-Memory). */
+export interface ListeUpdateFelder {
+  name?: string;
+  beschreibung?: string | null;
+  codeEinstellungen?: CodeEinstellungen;
+}
+
+export type BeitrittErgebnis =
+  | { status: 'ok'; liste: PflegeListeDokument }
+  | { status: 'nicht_gefunden' }
+  | { status: 'abgelaufen' }
+  | { status: 'bereits_mitglied' };
+
+export type RolleAendernErgebnis =
+  | { status: 'ok'; liste: PflegeListeDokument }
+  | { status: 'nicht_gefunden' }
+  | { status: 'letzter_admin' };
+
+export type MitgliedEntfernenErgebnis =
+  | 'ok'
+  | 'nicht_gefunden'
+  | 'letztes_mitglied'
+  | 'letzter_admin';
+
+export type EintragErsetzenErgebnis = 'ok' | 'nicht_gefunden' | 'konflikt';
+
+export type BildErstellenErgebnis = 'ok' | 'limit_gesamt' | 'limit_unverknuepft';
+
+export interface BildBestand {
+  gesamt: number;
+  unverknuepft: number;
+}
+
+export interface RateLimitPruefung {
+  erlaubt: boolean;
+  restSekunden: number;
+}
+
+/** Speicher-Abstraktion für Benutzer, Sitzungen, Pflegelisten, ausgelagerte Bilder und Rate-Limits. */
 export interface PflegeStore {
   zaehleBenutzer(): Promise<number>;
   findeBenutzerOeffentlichNachId(id: string): Promise<BenutzerOeffentlich | null>;
   findeBenutzerOeffentlichNachIds(ids: string[]): Promise<BenutzerOeffentlich[]>;
   findeBenutzerNachEmail(email: string): Promise<BenutzerDokument | null>;
-  findeBenutzerNachKennung(kennung: string): Promise<BenutzerDokument | null>;
+  findeBenutzerNachName(name: string): Promise<BenutzerDokument[]>;
   erstelleBenutzer(benutzer: BenutzerDokument): Promise<void>;
 
   erstelleSitzung(sitzung: SitzungDokument): Promise<void>;
@@ -23,9 +66,64 @@ export interface PflegeStore {
   zaehleListen(): Promise<number>;
   findeListenFuerBenutzer(userId: string): Promise<PflegeListeAntwort[]>;
   findeListeDokumentNachId(listeId: string): Promise<PflegeListeDokument | null>;
-  findeListeNachZugangscode(normalisierterCode: string): Promise<PflegeListeDokument | null>;
   erstelleListe(liste: PflegeListeDokument): Promise<void>;
-  aktualisiereListe(liste: PflegeListeDokument): Promise<void>;
+  aktualisiereListeFelder(
+    listeId: string,
+    aenderungen: ListeUpdateFelder,
+  ): Promise<PflegeListeDokument | null>;
+  loescheListe(listeId: string): Promise<boolean>;
+  treteListeMitCodeBei(
+    code: string,
+    mitglied: ListenMitgliedDokument,
+    jetzt: Date,
+  ): Promise<BeitrittErgebnis>;
+
+  fuegeEintragHinzu(listeId: string, eintrag: PflegeEintrag): Promise<boolean>;
+  ersetzeEintrag(
+    listeId: string,
+    eintrag: PflegeEintrag,
+    erwartetesFoto?: string | null,
+  ): Promise<EintragErsetzenErgebnis>;
+  loescheEintragAusListe(listeId: string, eintragId: string): Promise<PflegeEintrag | null>;
+
+  fuegeCodeHinzu(listeId: string, code: Zugangscode): Promise<boolean>;
+  loescheCodeAusListe(listeId: string, codeId: string): Promise<boolean>;
+
+  aendereMitgliedRolle(
+    listeId: string,
+    userId: string,
+    rolle: MitgliedRolle,
+  ): Promise<RolleAendernErgebnis>;
+  entferneMitgliedAusListe(listeId: string, userId: string): Promise<MitgliedEntfernenErgebnis>;
+
+  erstelleBild(bild: BildDokument): Promise<void>;
+  erstelleBildMitQuote(
+    bild: BildDokument,
+    maxGesamt: number,
+    maxUnverknuepft: number,
+    jetzt?: Date,
+  ): Promise<BildErstellenErgebnis>;
+  findeBildNachId(id: string): Promise<BildDokument | null>;
+  zaehleBilderFuerListe(listeId: string, jetzt?: Date): Promise<BildBestand>;
+  bindeBildAnEintrag(
+    bildId: string,
+    listeId: string,
+    eintragId: string,
+    jetzt?: Date,
+  ): Promise<boolean>;
+  loescheBild(id: string): Promise<boolean>;
+  loescheBildFuerEintrag(listeId: string, bildId: string, eintragId: string): Promise<boolean>;
+  loescheBilderFuerListe(listeId: string): Promise<number>;
+  bereinigeAbgelaufeneBilder(jetzt?: Date): Promise<number>;
+  bereinigeVerwaisteBilder(jetzt?: Date): Promise<number>;
+
+  pruefeRateLimit(
+    schluessel: string,
+    maxAnfragen: number,
+    fensterMs: number,
+    jetzt?: Date,
+  ): Promise<RateLimitPruefung>;
+
   reichereListeAn(liste: PflegeListeDokument, betrachterUserId: string): Promise<PflegeListeAntwort>;
 }
 

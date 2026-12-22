@@ -1,12 +1,26 @@
+# Abhängigkeits-Stage ohne React-Frontend-Pakete für ein schlankes API-Image
+FROM node:26-alpine AS deps
+
+WORKDIR /app
+
+COPY package.json package-lock.json ./
+RUN npm ci --omit=dev \
+  && npm pkg delete dependencies.react dependencies.react-dom \
+  && npm prune --omit=dev
+
 # Produktions-Image für die PflegeRunde Express-Web-API (Node.js 26 auf Alpine Linux)
 FROM node:26-alpine
 
 WORKDIR /app
 
-# Abhängigkeiten vor dem Quellcode installieren (optimales Layer-Caching, ohne devDependencies für kleines Image)
-COPY package.json package-lock.json ./
-RUN npm ci --omit=dev
+RUN apk add --no-cache tzdata
 
+ENV TZ=Europe/Berlin
+ENV NODE_ENV=production
+
+COPY --from=deps /app/package.json ./
+COPY --from=deps /app/node_modules ./node_modules
+COPY shared ./shared
 COPY server ./server
 
 # Nicht-Root-Benutzer aus dem offiziellen Node-Image nutzen

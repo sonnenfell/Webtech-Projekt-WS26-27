@@ -1,11 +1,12 @@
 import { useState } from 'react';
+import { loeseFotoUrlAuf } from '../api/client';
 import type { PflegeEintrag } from '../types/pflege';
 import {
   berechneAufgabenStatus,
   formatiereIntervallKurz,
   formatiereNaechstenTermin,
   formatiereVergangen,
-} from '../utils/intervall';
+} from '../../shared/intervall';
 import { BestaetigungsDialog } from './BestaetigungsDialog';
 import { BlattIcon, KameraIcon, PfoteIcon } from './Icons';
 import { ZurueckButton } from './ZurueckButton';
@@ -48,14 +49,15 @@ export function PflegeDetail({
     eintrag.kategorie === 'haustier'
       ? 'kategorie-badge kategorie-badge--haustier'
       : 'kategorie-badge kategorie-badge--pflanze';
+  const fotoSrc = loeseFotoUrlAuf(eintrag.foto);
 
   return (
     <article className={styles.seite}>
       <div className={styles.karte}>
         <div className={styles.fotoRahmen}>
-          {eintrag.foto ? (
+          {fotoSrc ? (
             <img
-              src={eintrag.foto}
+              src={fotoSrc}
               alt={`Standortfoto von ${eintrag.name}`}
               className={styles.foto}
               width={640}

@@ -6,7 +6,7 @@ import {
   gueltigeCodesFiltern,
   istCodeGueltig,
   normalisiereCodeEingabe,
-} from './codes';
+} from '../../shared/codes';
 
 describe('Zugangscodes', () => {
   const basisCode: Zugangscode = {
@@ -21,7 +21,7 @@ describe('Zugangscodes', () => {
     expect(code).toMatch(/^[A-Z2-9]{4}-[A-Z2-9]{4}$/);
   });
 
-  it('prueft 24-Stunden-Gueltigkeit global fuer alle Codes', () => {
+  it('prüft 24-Stunden-Gültigkeit global für alle Codes', () => {
     const einstellungen24h: CodeEinstellungen = { einmalig: false, begrenztAuf24h: true };
     const nach10h = new Date('2026-11-13T20:00:00.000Z');
     const nach25h = new Date('2026-11-14T11:00:00.000Z');
@@ -36,7 +36,7 @@ describe('Zugangscodes', () => {
     expect(formatiereRestgueltigkeit(basisCode, unbegrenzt, nach25h)).toContain('Unbegrenzt');
   });
 
-  it('normalisiert Code-Eingaben unabhaengig von Leerzeichen und Schreibweise', () => {
+  it('normalisiert Code-Eingaben unabhängig von Leerzeichen und Schreibweise', () => {
     expect(normalisiereCodeEingabe('  weber-24 ')).toBe('WEBER-24');
   });
 });

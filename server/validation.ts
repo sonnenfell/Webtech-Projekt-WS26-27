@@ -1,5 +1,12 @@
-import { ALLE_WOCHENTAGE } from './intervall.ts';
-import type { CodeEinstellungen, IntervallConfig, IntervallTyp, Kategorie } from './types.ts';
+import { ALLE_WOCHENTAGE } from '../shared/intervall.ts';
+import type {
+  BildContentType,
+  CodeEinstellungen,
+  IntervallConfig,
+  IntervallTyp,
+  Kategorie,
+  MitgliedRolle,
+} from './types.ts';
 
 export type ValidierungsErgebnis<T> =
   | { ok: true; wert: T }
@@ -40,19 +47,31 @@ export interface EintragInput {
   abgedecktBis?: string | null;
 }
 
+export const MAX_BILD_BYTES = 1_500_000;
+export const MAX_BILDER_PRO_LISTE = 50;
+export const MAX_UNVERKNUEPFTE_BILDER_PRO_LISTE = 10;
+export const BILD_UPLOAD_TTL_MS = 15 * 60 * 1000;
+export const ERLAUBTE_BILD_TYPEN = new Set<BildContentType>([
+  'image/jpeg',
+  'image/png',
+  'image/webp',
+]);
+
 const ID_MUSTER = /^[a-zA-Z0-9_-]{1,100}$/;
 const EMAIL_MUSTER = /^[^\s@]+@[^\s@]+\.[^\s@]+$/;
 const UHRZEIT_MUSTER = /^([01]\d|2[0-3]):[0-5]\d$/;
 const RELATIVER_BILD_PFAD = /^\/images\/[a-zA-Z0-9._-]+$/;
-const DATA_URL_BILD_MUSTER = /^data:image\/(jpeg|png|webp);base64,[A-Za-z0-9+/=]+$/;
-const MAX_FOTO_LAENGE = 1_500_000;
+const AUSGELAGERTE_BILD_URL = /^\/api\/bilder\/(bild-[a-zA-Z0-9_-]{1,100})$/;
 
 function istObjekt(wert: unknown): wert is Record<string, unknown> {
   return typeof wert === 'object' && wert !== null && !Array.isArray(wert);
 }
 
 /** Validiert Pfad- und ID-Parameter gegen leere Werte, Überlänge und unzulässige Zeichen. */
-export function validiereIdParameter(wert: unknown, bezeichnung = 'ID'): ValidierungsErgebnis<string> {
+export function validiereIdParameter(
+  wert: unknown,
+  bezeichnung = 'ID',
+): ValidierungsErgebnis<string> {
   if (typeof wert !== 'string') {
     return { ok: false, fehler: `${bezeichnung} muss eine Zeichenkette sein.` };
   }
@@ -85,7 +104,11 @@ export function validiereRegistrierung(body: unknown): ValidierungsErgebnis<Regi
     return { ok: false, fehler: 'Bitte gib eine gültige E-Mail-Adresse ein.' };
   }
 
-  if (typeof body.passwort !== 'string' || body.passwort.length < 6 || body.passwort.length > 128) {
+  if (
+    typeof body.passwort !== 'string' ||
+    body.passwort.length < 6 ||
+    body.passwort.length > 128
+  ) {
     return { ok: false, fehler: 'Das Passwort muss zwischen 6 und 128 Zeichen lang sein.' };
   }
 
@@ -107,7 +130,11 @@ export function validiereLogin(body: unknown): ValidierungsErgebnis<LoginInput> 
     return { ok: false, fehler: 'Bitte gib deinen Namen oder deine E-Mail-Adresse ein.' };
   }
 
-  if (typeof body.passwort !== 'string' || body.passwort.length === 0 || body.passwort.length > 128) {
+  if (
+    typeof body.passwort !== 'string' ||
+    body.passwort.length === 0 ||
+    body.passwort.length > 128
+  ) {
     return { ok: false, fehler: 'Bitte gib dein Passwort ein.' };
   }
 
@@ -119,7 +146,10 @@ function validiereCodeEinstellungen(raw: unknown): ValidierungsErgebnis<CodeEins
     return { ok: false, fehler: 'codeEinstellungen muss ein Objekt sein.' };
   }
   if (typeof raw.einmalig !== 'boolean' || typeof raw.begrenztAuf24h !== 'boolean') {
-    return { ok: false, fehler: 'codeEinstellungen erfordert die Wahrheitswerte einmalig und begrenztAuf24h.' };
+    return {
+      ok: false,
+      fehler: 'codeEinstellungen erfordert die Wahrheitswerte einmalig und begrenztAuf24h.',
+    };
   }
   return {
     ok: true,
@@ -219,6 +249,19 @@ export function validiereListeUpdate(body: unknown): ValidierungsErgebnis<ListeU
   return { ok: true, wert: update };
 }
 
+/** Validiert die Rollenänderung eines Listenmitglieds ("admin" oder "mitglied"). */
+export function validiereMitgliedRolleUpdate(
+  body: unknown,
+): ValidierungsErgebnis<MitgliedRolle> {
+  if (!istObjekt(body)) {
+    return { ok: false, fehler: 'Ungültiger Anfragekörper.' };
+  }
+  if (body.rolle !== 'admin' && body.rolle !== 'mitglied') {
+    return { ok: false, fehler: 'Die Rolle muss "admin" oder "mitglied" sein.' };
+  }
+  return { ok: true, wert: body.rolle };
+}
+
 /** Prüft Intervalltyp, 1–5 Uhrzeiten im Format HH:MM sowie die je nach Typ erforderlichen Wochentage. */
 function validiereIntervall(raw: unknown): ValidierungsErgebnis<IntervallConfig> {
   if (!istObjekt(raw)) {
@@ -255,7 +298,10 @@ function validiereIntervall(raw: unknown): ValidierungsErgebnis<IntervallConfig>
     const tageSet = new Set<number>();
     for (const tag of raw.wochentage) {
       if (typeof tag !== 'number' || !Number.isInteger(tag) || tag < 0 || tag > 6) {
-        return { ok: false, fehler: 'Wochentage müssen ganze Zahlen zwischen 0 (Mo) und 6 (So) sein.' };
+        return {
+          ok: false,
+          fehler: 'Wochentage müssen ganze Zahlen zwischen 0 (Mo) und 6 (So) sein.',
+        };
       }
       tageSet.add(tag);
     }
@@ -263,7 +309,10 @@ function validiereIntervall(raw: unknown): ValidierungsErgebnis<IntervallConfig>
   }
 
   if (typ === 'benutzerdefiniert' && (!Array.isArray(raw.wochentage) || wochentage.length === 0)) {
-    return { ok: false, fehler: 'Für ein benutzerdefiniertes Intervall muss mindestens ein Wochentag gewählt sein.' };
+    return {
+      ok: false,
+      fehler: 'Für ein benutzerdefiniertes Intervall muss mindestens ein Wochentag gewählt sein.',
+    };
   }
 
   let woechentag = 0;
@@ -278,7 +327,10 @@ function validiereIntervall(raw: unknown): ValidierungsErgebnis<IntervallConfig>
     }
     woechentag = raw.woechentag;
   } else if (typ === 'woechentlich') {
-    return { ok: false, fehler: 'Für ein wöchentliches Intervall muss ein gültiger Wochentag (0 bis 6) angegeben werden.' };
+    return {
+      ok: false,
+      fehler: 'Für ein wöchentliches Intervall muss ein gültiger Wochentag (0 bis 6) angegeben werden.',
+    };
   }
 
   return {
@@ -292,9 +344,16 @@ function validiereIntervall(raw: unknown): ValidierungsErgebnis<IntervallConfig>
   };
 }
 
+/** Extrahiert die Bild-ID aus einer ausgelagerten `/api/bilder/bild-...`-Referenz. */
+export function extrahiereBildId(foto?: string): string | null {
+  if (!foto) return null;
+  const treffer = AUSGELAGERTE_BILD_URL.exec(foto.trim());
+  return treffer?.[1] ?? null;
+}
+
 /**
- * Erlaubt ausschließlich lokale /images/-Pfade (ohne ".." gegen Path-Traversal) sowie
- * Base64-Data-URLs für JPEG, PNG oder WebP (kein SVG oder javascript:-Schema gegen XSS).
+ * Erlaubt ausschließlich lokale Demo-Pfade (/images/..., ohne "..") sowie
+ * ausgelagerte Bild-Referenzen (/api/bilder/bild-...). Base64-Blobs im Listendokument werden abgelehnt.
  */
 function validiereFoto(raw: unknown): ValidierungsErgebnis<string | null | undefined> {
   if (raw === undefined) {
@@ -304,25 +363,53 @@ function validiereFoto(raw: unknown): ValidierungsErgebnis<string | null | undef
     return { ok: true, wert: null };
   }
   if (typeof raw !== 'string') {
-    return { ok: false, fehler: 'Das Foto muss eine gültige Bild-URL oder Data-URL sein.' };
+    return { ok: false, fehler: 'Das Foto muss eine gültige Bild-URL sein.' };
   }
   const wert = raw.trim();
   if (wert.length === 0) {
     return { ok: true, wert: null };
   }
-  if (wert.length > MAX_FOTO_LAENGE) {
-    return { ok: false, fehler: 'Das Foto überschreitet die maximale Größe von 1,5 MB.' };
-  }
   if (RELATIVER_BILD_PFAD.test(wert) && !wert.includes('..')) {
     return { ok: true, wert };
   }
-  if (DATA_URL_BILD_MUSTER.test(wert)) {
+  if (AUSGELAGERTE_BILD_URL.test(wert)) {
     return { ok: true, wert };
+  }
+  if (wert.startsWith('data:')) {
+    return {
+      ok: false,
+      fehler: 'Inline-Data-URLs werden nicht im Listendokument gespeichert. Bitte /api/listen/:listeId/bilder nutzen.',
+    };
   }
   return {
     ok: false,
-    fehler: 'Ungültiges Bildformat. Erlaubt sind lokale /images/-Pfade sowie JPEG-, PNG- oder WebP-Bilder.',
+    fehler: 'Ungültige Bild-Referenz. Erlaubt sind lokale /images/-Pfade oder /api/bilder/-URLs.',
   };
+}
+
+/** Prüft die binäre Datei-Signatur (Magic Bytes) eines hochgeladenen Bildes gegen den Content-Type. */
+export function validiereBildBytes(contentType: BildContentType, daten: Buffer): boolean {
+  if (contentType === 'image/jpeg') {
+    return daten.length >= 3 && daten[0] === 0xff && daten[1] === 0xd8 && daten[2] === 0xff;
+  }
+  if (contentType === 'image/png') {
+    return (
+      daten.length >= 8 &&
+      daten[0] === 0x89 &&
+      daten[1] === 0x50 &&
+      daten[2] === 0x4e &&
+      daten[3] === 0x47 &&
+      daten[4] === 0x0d &&
+      daten[5] === 0x0a &&
+      daten[6] === 0x1a &&
+      daten[7] === 0x0a
+    );
+  }
+  return (
+    daten.length >= 12 &&
+    daten.subarray(0, 4).toString('ascii') === 'RIFF' &&
+    daten.subarray(8, 12).toString('ascii') === 'WEBP'
+  );
 }
 
 function validiereIsoDatum(raw: unknown, feldname: string): ValidierungsErgebnis<string> {

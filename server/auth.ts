@@ -1,11 +1,13 @@
 import { randomBytes, scrypt, timingSafeEqual } from 'node:crypto';
-import type { RequestHandler, Response } from 'express';
+import type { Request, RequestHandler, Response } from 'express';
 import type { PflegeStore } from './store.ts';
 import type { BenutzerDokument, BenutzerOeffentlich } from './types.ts';
 
 export const SESSION_COOKIE_NAME = 'pflegerunde_session';
 export const SESSION_DAUER_SEKUNDEN = 86400;
 export const SESSION_DAUER_MS = SESSION_DAUER_SEKUNDEN * 1000;
+
+export type CookieSecureModus = 'auto' | boolean;
 
 const SCRYPT_KEYLEN = 64;
 
@@ -69,7 +71,20 @@ export function parseCookies(cookieHeader: string | undefined): Record<string, s
   return ergebnis;
 }
 
-function baueSessionCookieHeader(wert: string, maxAgeSekunden: number): string {
+/** Wertet COOKIE_SECURE ('true'/'1', 'false'/'0', sonst 'auto') für HTTP & HTTPS-Proxy aus. */
+export function parseCookieSecureModus(rohWert: string | undefined): CookieSecureModus {
+  const bereinigt = rohWert?.trim().toLowerCase();
+  if (bereinigt === 'true' || bereinigt === '1') return true;
+  if (bereinigt === 'false' || bereinigt === '0') return false;
+  return 'auto';
+}
+
+export function istCookieSicher(req: Request, modus: CookieSecureModus): boolean {
+  if (typeof modus === 'boolean') return modus;
+  return Boolean(req.secure);
+}
+
+function baueSessionCookieHeader(wert: string, maxAgeSekunden: number, sicher: boolean): string {
   const teile = [
     `${SESSION_COOKIE_NAME}=${wert}`,
     'HttpOnly',
@@ -77,23 +92,39 @@ function baueSessionCookieHeader(wert: string, maxAgeSekunden: number): string {
     'SameSite=Lax',
     `Max-Age=${maxAgeSekunden}`,
   ];
-  if (process.env.NODE_ENV === 'production') {
+  if (sicher) {
     teile.push('Secure');
   }
   return teile.join('; ');
 }
 
 /** Setzt das HttpOnly-Session-Cookie auf der HTTP-Antwort. */
-export function setSessionCookie(res: Response, token: string): void {
+export function setSessionCookie(
+  req: Request,
+  res: Response,
+  token: string,
+  cookieSecureModus: CookieSecureModus = parseCookieSecureModus(process.env.COOKIE_SECURE),
+): void {
   res.setHeader(
     'Set-Cookie',
-    baueSessionCookieHeader(encodeURIComponent(token), SESSION_DAUER_SEKUNDEN),
+    baueSessionCookieHeader(
+      encodeURIComponent(token),
+      SESSION_DAUER_SEKUNDEN,
+      istCookieSicher(req, cookieSecureModus),
+    ),
   );
 }
 
 /** Löscht das Session-Cookie auf der HTTP-Antwort via Max-Age=0. */
-export function clearSessionCookie(res: Response): void {
-  res.setHeader('Set-Cookie', baueSessionCookieHeader('', 0));
+export function clearSessionCookie(
+  req: Request,
+  res: Response,
+  cookieSecureModus: CookieSecureModus = parseCookieSecureModus(process.env.COOKIE_SECURE),
+): void {
+  res.setHeader(
+    'Set-Cookie',
+    baueSessionCookieHeader('', 0, istCookieSicher(req, cookieSecureModus)),
+  );
 }
 
 /** Entfernt sensible Felder wie passwortHash vor der Ausgabe über die API. */

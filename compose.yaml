@@ -20,9 +20,15 @@ services:
       - "3001:3001"
     environment:
       PORT: 3001
+      NODE_ENV: production
       MONGODB_URL: mongodb://mongo:27017
       MONGODB_DB: pflegerunde
       CORS_ORIGIN: http://localhost:8080
+      COOKIE_SECURE: auto
+      # Demo-Konten sind im Produktionsmodus standardmäßig deaktiviert;
+      # für lokale Demo-Starts mit `SEED_DEMO=true docker compose up` aktivieren.
+      SEED_DEMO: "${SEED_DEMO:-false}"
+      TZ: Europe/Berlin
     depends_on:
       mongo:
         condition: service_healthy

@@ -5,18 +5,29 @@
  */
 import type {
   Benutzer,
+  BildUploadAntwort,
   CodeEinstellungen,
   IntervallConfig,
   Kategorie,
+  MitgliedRolle,
   PflegeEintrag,
   PflegeListe,
   Zugangscode,
 } from '../types/pflege';
 
-const API_BASIS = import.meta.env.VITE_API_URL ?? 'http://localhost:3001';
+const API_BASIS = (import.meta.env.VITE_API_URL ?? 'http://localhost:3001').replace(/\/+$/, '');
 
 const NETZWERK_FEHLER_TEXT =
   'Der Server ist aktuell nicht erreichbar. Bitte prüfe die Verbindung und versuche es erneut.';
+
+/** Löst relative Backend-Bildpfade (`/api/bilder/...`) gegen `VITE_API_URL` auf. */
+export function loeseFotoUrlAuf(foto?: string): string | undefined {
+  if (!foto) return undefined;
+  if (foto.startsWith('/api/')) {
+    return `${API_BASIS}${foto}`;
+  }
+  return foto;
+}
 
 export class ApiError extends Error {
   readonly status: number;
@@ -51,21 +62,27 @@ export interface ListeUpdateDaten {
 }
 
 /**
- * Führt eine JSON-Anfrage gegen die API aus:
+ * Führt eine Anfrage gegen die API aus:
+ * - setzt `Content-Type: application/json` nur bei vorhandenem String-Body (vermeidet unnötige OPTIONS-Preflights bei GET/DELETE)
  * - gibt bei HTTP 204 `undefined` zurück
  * - liest bei Fehlerstatus `{ error }` aus dem Antwort-Body
  * - wirft `ApiError(0, ...)` bei fehlender Netzwerkverbindung
  */
 async function anfrage<T>(pfad: string, init?: RequestInit): Promise<T> {
+  let headers: HeadersInit | undefined = init?.headers;
+  if (typeof init?.body === 'string') {
+    headers = {
+      'Content-Type': 'application/json',
+      ...(init.headers as Record<string, string> | undefined),
+    };
+  }
+
   let antwort: Response;
   try {
     antwort = await fetch(`${API_BASIS}${pfad}`, {
       ...init,
       credentials: 'include',
-      headers: {
-        'Content-Type': 'application/json',
-        ...init?.headers,
-      },
+      ...(headers ? { headers } : {}),
     });
   } catch {
     throw new ApiError(0, NETZWERK_FEHLER_TEXT);
@@ -162,10 +179,27 @@ export async function aktualisiereListe(
   });
 }
 
+export async function loescheListeApi(listeId: string): Promise<void> {
+  await anfrage<void>(`/api/listen/${encodeURIComponent(listeId)}`, {
+    method: 'DELETE',
+  });
+}
+
 export async function treteListeBei(code: string): Promise<PflegeListe> {
   return anfrage<PflegeListe>('/api/listen/beitreten', {
     method: 'POST',
     body: JSON.stringify({ code }),
+  });
+}
+
+// --- Bilder ---
+
+export async function ladeBildHoch(listeId: string, bild: Blob): Promise<BildUploadAntwort> {
+  const contentType = bild.type || 'image/jpeg';
+  return anfrage<BildUploadAntwort>(`/api/listen/${encodeURIComponent(listeId)}/bilder`, {
+    method: 'POST',
+    headers: { 'Content-Type': contentType },
+    body: bild,
   });
 }
 
@@ -229,6 +263,20 @@ export async function loescheCodeApi(listeId: string, codeId: string): Promise<v
     `/api/listen/${encodeURIComponent(listeId)}/codes/${encodeURIComponent(codeId)}`,
     {
       method: 'DELETE',
+    },
+  );
+}
+
+export async function aendereMitgliedRolleApi(
+  listeId: string,
+  userId: string,
+  rolle: MitgliedRolle,
+): Promise<PflegeListe> {
+  return anfrage<PflegeListe>(
+    `/api/listen/${encodeURIComponent(listeId)}/mitglieder/${encodeURIComponent(userId)}`,
+    {
+      method: 'PATCH',
+      body: JSON.stringify({ rolle }),
     },
   );
 }

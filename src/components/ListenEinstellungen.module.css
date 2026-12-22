@@ -121,7 +121,8 @@
   letter-spacing: 0.05em;
 }
 
-.codeAktionen {
+.codeAktionen,
+.mitgliedAktionen {
   display: flex;
   flex-wrap: wrap;
   gap: 8px;

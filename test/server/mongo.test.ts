@@ -6,13 +6,27 @@ import { afterAll, beforeAll, describe, expect, it } from 'vitest';
 import { createApp } from '../../server/app.ts';
 import { MongoPflegeStore } from '../../server/db.ts';
 import { DEMO_PASSWORT, seedWennLeer } from '../../server/seed.ts';
-import type { PflegeEintrag, PflegeListeAntwort } from '../../server/types.ts';
+import type { BildUploadAntwort, PflegeEintrag, PflegeListeAntwort } from '../../server/types.ts';
+
+const PNG_BYTES = Buffer.from([
+  0x89, 0x50, 0x4e, 0x47, 0x0d, 0x0a, 0x1a, 0x0a, 0x00, 0x00, 0x00, 0x0d, 0x49, 0x48, 0x44, 0x52,
+]);
 
 describe('PflegeRunde MongoDB-Integrationstest', () => {
   const testDbName = `pflegerunde_test_${randomUUID().replace(/-/g, '').slice(0, 12)}`;
   let store: MongoPflegeStore;
   let server: Server;
   let baseUrl: string;
+
+  async function anmelden(kennung: string): Promise<string> {
+    const res = await fetch(`${baseUrl}/api/auth/login`, {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify({ kennung, passwort: DEMO_PASSWORT }),
+    });
+    expect(res.status).toBe(200);
+    return (res.headers.get('set-cookie') ?? '').split(';')[0] ?? '';
+  }
 
   beforeAll(async () => {
     store = await MongoPflegeStore.verbinden({
@@ -42,11 +56,13 @@ describe('PflegeRunde MongoDB-Integrationstest', () => {
     }
   });
 
-  it('legt Indizes inkl. Unique-Indizes und TTL-Index fuer Sitzungen an', async () => {
+  it('legt Indizes inkl. Unique-Indizes, Bilder-Indizes und TTL-Indizes für Sitzungen, Bilder und Rate-Limits an', async () => {
     const db = store.getDb();
     const benutzerIndizes = await db.collection('benutzer').indexes();
     const listenIndizes = await db.collection('listen').indexes();
     const sitzungenIndizes = await db.collection('sitzungen').indexes();
+    const bilderIndizes = await db.collection('bilder').indexes();
+    const rateLimitsIndizes = await db.collection('rate_limits').indexes();
 
     expect(benutzerIndizes.some((idx) => idx.key.id === 1 && idx.unique === true)).toBe(true);
     expect(benutzerIndizes.some((idx) => idx.key.email === 1 && idx.unique === true)).toBe(true);
@@ -54,6 +70,27 @@ describe('PflegeRunde MongoDB-Integrationstest', () => {
     expect(sitzungenIndizes.some((idx) => idx.key.token === 1 && idx.unique === true)).toBe(true);
     expect(
       sitzungenIndizes.some((idx) => idx.key.laeuftAbAm === 1 && idx.expireAfterSeconds === 0),
+    ).toBe(true);
+    expect(bilderIndizes.some((idx) => idx.key.id === 1 && idx.unique === true)).toBe(true);
+    expect(bilderIndizes.some((idx) => idx.key.listeId === 1)).toBe(true);
+    expect(
+      bilderIndizes.some((idx) => idx.key.laeuftAbAm === 1 && idx.expireAfterSeconds === 0),
+    ).toBe(true);
+    expect(
+      bilderIndizes.some(
+        (idx) => idx.key.listeId === 1 && idx.key.gesamtSlot === 1 && idx.unique === true,
+      ),
+    ).toBe(true);
+    expect(
+      bilderIndizes.some(
+        (idx) => idx.key.listeId === 1 && idx.key.unverknuepftSlot === 1 && idx.unique === true,
+      ),
+    ).toBe(true);
+    expect(rateLimitsIndizes.some((idx) => idx.key.schluessel === 1 && idx.unique === true)).toBe(
+      true,
+    );
+    expect(
+      rateLimitsIndizes.some((idx) => idx.key.laeuftAbAm === 1 && idx.expireAfterSeconds === 0),
     ).toBe(true);
   });
 
@@ -79,15 +116,8 @@ describe('PflegeRunde MongoDB-Integrationstest', () => {
     expect(oeffentlich).not.toHaveProperty('_id');
   });
 
-  it('persistiert Login, Listen, Eintraege und Erledigt-Status dauerhaft in MongoDB', async () => {
-    const loginRes = await fetch(`${baseUrl}/api/auth/login`, {
-      method: 'POST',
-      headers: { 'Content-Type': 'application/json' },
-      body: JSON.stringify({ kennung: 'max@wg-koblenz.de', passwort: DEMO_PASSWORT }),
-    });
-    expect(loginRes.status).toBe(200);
-    const cookie = (loginRes.headers.get('set-cookie') ?? '').split(';')[0];
-    expect(cookie).toContain('pflegerunde_session=');
+  it('persistiert Listen, ausgelagerte binäre Bilder, atomare Updates und Kaskadenlöschung in MongoDB', async () => {
+    const cookie = await anmelden('max@wg-koblenz.de');
 
     // Neue Liste anlegen
     const listeRes = await fetch(`${baseUrl}/api/listen`, {
@@ -99,7 +129,16 @@ describe('PflegeRunde MongoDB-Integrationstest', () => {
     const liste = (await listeRes.json()) as PflegeListeAntwort;
     expect(liste).not.toHaveProperty('_id');
 
-    // Eintrag anlegen
+    // Binäres Bild in Collection "bilder" hochladen
+    const bildUploadRes = await fetch(`${baseUrl}/api/listen/${liste.id}/bilder`, {
+      method: 'POST',
+      headers: { 'Content-Type': 'image/png', Cookie: cookie },
+      body: PNG_BYTES,
+    });
+    expect(bildUploadRes.status).toBe(201);
+    const bild = (await bildUploadRes.json()) as BildUploadAntwort;
+
+    // Eintrag mit Bildreferenz anlegen
     const eintragRes = await fetch(`${baseUrl}/api/listen/${liste.id}/eintraege`, {
       method: 'POST',
       headers: { 'Content-Type': 'application/json', Cookie: cookie },
@@ -109,6 +148,7 @@ describe('PflegeRunde MongoDB-Integrationstest', () => {
         standort: 'Wohnzimmer',
         aufgabe: 'Tauchen und abtropfen lassen',
         intervall: { typ: 'woechentlich', uhrzeiten: ['09:00'], wochentage: [0], woechentag: 5 },
+        foto: bild.url,
       }),
     });
     expect(eintragRes.status).toBe(201);
@@ -127,7 +167,394 @@ describe('PflegeRunde MongoDB-Integrationstest', () => {
     expect(neuGelesen).not.toBeNull();
     expect(neuGelesen?.name).toBe('Mongo-Testliste');
     expect(neuGelesen?.eintraege).toHaveLength(1);
+    expect(neuGelesen?.eintraege[0].foto).toBe(bild.url);
     expect(neuGelesen?.eintraege[0].zuletztErledigtAm).toBe(erledigt.zuletztErledigtAm);
     expect(neuGelesen?.eintraege[0].zuletztErledigtVon).toBe('Max');
+
+    const gespeichertesBild = await store.findeBildNachId(bild.id);
+    expect(gespeichertesBild?.daten).toEqual(PNG_BYTES);
+    expect(gespeichertesBild?.eintragId).toBe(eintrag.id);
+    expect(gespeichertesBild?.laeuftAbAm).toBeUndefined();
+
+    // Liste per DELETE löschen -> entfernt Liste und verknüpftes Bild kaskadierend
+    const deleteRes = await fetch(`${baseUrl}/api/listen/${liste.id}`, {
+      method: 'DELETE',
+      headers: { Cookie: cookie },
+    });
+    expect(deleteRes.status).toBe(204);
+    expect(await store.findeListeDokumentNachId(liste.id)).toBeNull();
+    expect(await store.findeBildNachId(bild.id)).toBeNull();
+  });
+
+  it('löst einen Einmal-Zugangscode bei parallelen Beitritten atomar nur genau einmal ein', async () => {
+    const lisaCookie = await anmelden('lisa@wg-koblenz.de');
+    const petraCookie = await anmelden('petra@nachbarschaft.de');
+
+    const [resLisa, resPetra] = await Promise.all([
+      fetch(`${baseUrl}/api/listen/beitreten`, {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json', Cookie: lisaCookie },
+        body: JSON.stringify({ code: 'BUERO-7X2P' }),
+      }),
+      fetch(`${baseUrl}/api/listen/beitreten`, {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json', Cookie: petraCookie },
+        body: JSON.stringify({ code: 'BUERO-7X2P' }),
+      }),
+    ]);
+
+    const stati = [resLisa.status, resPetra.status].sort((a, b) => a - b);
+    expect(stati).toEqual([200, 404]);
+
+    const buero = await store.findeListeDokumentNachId('liste-buero');
+    expect(buero?.zugangscodes).toEqual([]);
+  });
+
+  it('erhält mindestens einen Admin bei parallelen Herabstufungen und parallelem Entfernen', async () => {
+    const maxCookie = await anmelden('max@wg-koblenz.de');
+    const lisaCookie = await anmelden('lisa@wg-koblenz.de');
+
+    // Eigene Testliste mit Max und Lisa als zwei Admins vorbereiten
+    const listeRes = await fetch(`${baseUrl}/api/listen`, {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json', Cookie: maxCookie },
+      body: JSON.stringify({ name: 'Parallel-Admin-Test' }),
+    });
+    expect(listeRes.status).toBe(201);
+    const liste = (await listeRes.json()) as PflegeListeAntwort;
+
+    try {
+      const codeRes = await fetch(`${baseUrl}/api/listen/${liste.id}/codes`, {
+        method: 'POST',
+        headers: { Cookie: maxCookie },
+      });
+      expect(codeRes.status).toBe(201);
+      const { code } = (await codeRes.json()) as { code: string };
+
+      const beitrittRes = await fetch(`${baseUrl}/api/listen/beitreten`, {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json', Cookie: lisaCookie },
+        body: JSON.stringify({ code }),
+      });
+      expect(beitrittRes.status).toBe(200);
+
+      const befoerdernRes = await fetch(
+        `${baseUrl}/api/listen/${liste.id}/mitglieder/user-lisa`,
+        {
+          method: 'PATCH',
+          headers: { 'Content-Type': 'application/json', Cookie: maxCookie },
+          body: JSON.stringify({ rolle: 'admin' }),
+        },
+      );
+      expect(befoerdernRes.status).toBe(200);
+
+      // Paralleles Herabstufen beider Admins: genau einer muss scheitern (400)
+      const [demoteMax, demoteLisa] = await Promise.all([
+        fetch(`${baseUrl}/api/listen/${liste.id}/mitglieder/user-max`, {
+          method: 'PATCH',
+          headers: { 'Content-Type': 'application/json', Cookie: lisaCookie },
+          body: JSON.stringify({ rolle: 'mitglied' }),
+        }),
+        fetch(`${baseUrl}/api/listen/${liste.id}/mitglieder/user-lisa`, {
+          method: 'PATCH',
+          headers: { 'Content-Type': 'application/json', Cookie: maxCookie },
+          body: JSON.stringify({ rolle: 'mitglied' }),
+        }),
+      ]);
+      const demoteStatus = [demoteMax.status, demoteLisa.status].sort((a, b) => a - b);
+      expect(demoteStatus[0]).toBe(200);
+      expect([400, 403]).toContain(demoteStatus[1]);
+
+      const nachDemote = await store.findeListeDokumentNachId(liste.id);
+      const adminsNachDemote = nachDemote?.mitglieder.filter((m) => m.rolle === 'admin') ?? [];
+      expect(adminsNachDemote).toHaveLength(1);
+
+      // Zweites Mitglied wieder zum Admin machen und parallelen Austritt beider Admins prüfen
+      const wiederAdminCookie = adminsNachDemote[0].userId === 'user-max' ? maxCookie : lisaCookie;
+      const herabgestufteId = adminsNachDemote[0].userId === 'user-max' ? 'user-lisa' : 'user-max';
+      const rePromote = await fetch(
+        `${baseUrl}/api/listen/${liste.id}/mitglieder/${herabgestufteId}`,
+        {
+          method: 'PATCH',
+          headers: { 'Content-Type': 'application/json', Cookie: wiederAdminCookie },
+          body: JSON.stringify({ rolle: 'admin' }),
+        },
+      );
+      expect(rePromote.status).toBe(200);
+
+      const [delMax, delLisa] = await Promise.all([
+        fetch(`${baseUrl}/api/listen/${liste.id}/mitglieder/user-max`, {
+          method: 'DELETE',
+          headers: { Cookie: maxCookie },
+        }),
+        fetch(`${baseUrl}/api/listen/${liste.id}/mitglieder/user-lisa`, {
+          method: 'DELETE',
+          headers: { Cookie: lisaCookie },
+        }),
+      ]);
+      expect([delMax.status, delLisa.status].sort((a, b) => a - b)).toEqual([204, 400]);
+
+      const nachAustritt = await store.findeListeDokumentNachId(liste.id);
+      expect(nachAustritt?.mitglieder).toHaveLength(1);
+      expect(nachAustritt?.mitglieder[0].rolle).toBe('admin');
+    } finally {
+      const aktuell = await store.findeListeDokumentNachId(liste.id);
+      if (aktuell) {
+        const restAdmin = aktuell.mitglieder.find((m) => m.rolle === 'admin');
+        if (restAdmin) {
+          const cookie = restAdmin.userId === 'user-max' ? maxCookie : lisaCookie;
+          await fetch(`${baseUrl}/api/listen/${liste.id}`, {
+            method: 'DELETE',
+            headers: { Cookie: cookie },
+          });
+        }
+      }
+    }
+  });
+
+  it('teilt Rate-Limit-Zähler über MongoDB hinweg zwischen mehreren API-Instanzen', async () => {
+    await store.getDb().collection('rate_limits').deleteMany({});
+    const app1 = createApp(store, { rateLimit: { fensterMs: 60_000, maxAnfragen: 2 } });
+    const app2 = createApp(store, { rateLimit: { fensterMs: 60_000, maxAnfragen: 2 } });
+
+    let server1!: Server;
+    let server2!: Server;
+    await Promise.all([
+      new Promise<void>((resolve) => {
+        server1 = app1.listen(0, '127.0.0.1', () => resolve());
+      }),
+      new Promise<void>((resolve) => {
+        server2 = app2.listen(0, '127.0.0.1', () => resolve());
+      }),
+    ]);
+
+    try {
+      const url1 = `http://127.0.0.1:${(server1.address() as AddressInfo).port}`;
+      const url2 = `http://127.0.0.1:${(server2.address() as AddressInfo).port}`;
+
+      const req1 = await fetch(`${url1}/api/auth/login`, {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({ kennung: 'max@wg-koblenz.de', passwort: DEMO_PASSWORT }),
+      });
+      expect(req1.status).toBe(200);
+
+      const req2 = await fetch(`${url2}/api/auth/login`, {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({ kennung: 'max@wg-koblenz.de', passwort: 'Falsch' }),
+      });
+      expect(req2.status).toBe(401);
+
+      const req3 = await fetch(`${url1}/api/auth/login`, {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({ kennung: 'max@wg-koblenz.de', passwort: DEMO_PASSWORT }),
+      });
+      expect(req3.status).toBe(429);
+      expect(Number(req3.headers.get('retry-after'))).toBeGreaterThanOrEqual(1);
+    } finally {
+      await Promise.all([
+        new Promise<void>((resolve, reject) => {
+          server1.close((err) => (err ? reject(err) : resolve()));
+        }),
+        new Promise<void>((resolve, reject) => {
+          server2.close((err) => (err ? reject(err) : resolve()));
+        }),
+      ]);
+      await store.getDb().collection('rate_limits').deleteMany({});
+    }
+  });
+
+  it('bereinigt verwaiste, abgelaufene und unreferenzierte gebundene Bilder über bereinigeVerwaisteBilder', async () => {
+    const cookie = await anmelden('max@wg-koblenz.de');
+    const uploadRes = await fetch(`${baseUrl}/api/listen/liste-wg-haushalt/bilder`, {
+      method: 'POST',
+      headers: { 'Content-Type': 'image/png', Cookie: cookie },
+      body: PNG_BYTES,
+    });
+    expect(uploadRes.status).toBe(201);
+    const hochgeladen = (await uploadRes.json()) as { id: string; url: string };
+
+    const eintragRes = await fetch(`${baseUrl}/api/listen/liste-wg-haushalt/eintraege`, {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json', Cookie: cookie },
+      body: JSON.stringify({
+        name: 'Orphan-Referenztest',
+        kategorie: 'pflanze',
+        standort: 'Flur',
+        aufgabe: 'Gießen',
+        intervall: { typ: 'woechentlich', uhrzeiten: ['08:00'], wochentage: [0], woechentag: 1 },
+        foto: hochgeladen.url,
+      }),
+    });
+    expect(eintragRes.status).toBe(201);
+    const eintrag = (await eintragRes.json()) as { id: string };
+
+    await store.erstelleBild({
+      id: 'bild-waise-liste',
+      listeId: 'liste-gibts-nicht',
+      contentType: 'image/png',
+      daten: PNG_BYTES,
+      erstelltVonUserId: 'user-max',
+      erstelltAm: new Date().toISOString(),
+      eintragId: 'eintrag-alt',
+    });
+    await store.erstelleBild({
+      id: 'bild-abgelaufen-mongo',
+      listeId: 'liste-wg-haushalt',
+      contentType: 'image/png',
+      daten: PNG_BYTES,
+      erstelltVonUserId: 'user-max',
+      erstelltAm: new Date(Date.now() - 60_000).toISOString(),
+      laeuftAbAm: new Date(Date.now() - 1_000),
+    });
+    await store.erstelleBild({
+      id: 'bild-unreferenziert-gebunden',
+      listeId: 'liste-wg-haushalt',
+      contentType: 'image/png',
+      daten: PNG_BYTES,
+      erstelltVonUserId: 'user-max',
+      erstelltAm: new Date().toISOString(),
+      eintragId: 'eintrag-gibts-nicht-mehr',
+    });
+    await store.erstelleBild({
+      id: 'bild-aktiv-unverknuepft',
+      listeId: 'liste-wg-haushalt',
+      contentType: 'image/png',
+      daten: PNG_BYTES,
+      erstelltVonUserId: 'user-max',
+      erstelltAm: new Date().toISOString(),
+      laeuftAbAm: new Date(Date.now() + 60_000),
+    });
+
+    try {
+      const bereinigt = await store.bereinigeVerwaisteBilder();
+      expect(bereinigt).toBe(3);
+      expect(await store.findeBildNachId('bild-waise-liste')).toBeNull();
+      expect(await store.findeBildNachId('bild-abgelaufen-mongo')).toBeNull();
+      expect(await store.findeBildNachId('bild-unreferenziert-gebunden')).toBeNull();
+      expect(await store.findeBildNachId('bild-aktiv-unverknuepft')).not.toBeNull();
+      expect(await store.findeBildNachId(hochgeladen.id)).not.toBeNull();
+    } finally {
+      await store.loescheBild('bild-aktiv-unverknuepft');
+      await fetch(`${baseUrl}/api/listen/liste-wg-haushalt/eintraege/${eintrag.id}`, {
+        method: 'DELETE',
+        headers: { Cookie: cookie },
+      });
+    }
+  });
+
+  it('hält die Upload-Quote bei parallelen Bild-Uploads atomar per Slot-Index ein', async () => {
+    const cookie = await anmelden('max@wg-koblenz.de');
+    const listeRes = await fetch(`${baseUrl}/api/listen`, {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json', Cookie: cookie },
+      body: JSON.stringify({ name: 'Parallele-Upload-Quote' }),
+    });
+    expect(listeRes.status).toBe(201);
+    const liste = (await listeRes.json()) as PflegeListeAntwort;
+
+    try {
+      const antworten = await Promise.all(
+        Array.from({ length: 14 }, () =>
+          fetch(`${baseUrl}/api/listen/${liste.id}/bilder`, {
+            method: 'POST',
+            headers: { 'Content-Type': 'image/png', Cookie: cookie },
+            body: PNG_BYTES,
+          }),
+        ),
+      );
+
+      const statusCodes = antworten.map((r) => r.status);
+      const erfolgreich = statusCodes.filter((s) => s === 201).length;
+      const begrenzt = statusCodes.filter((s) => s === 429).length;
+      expect(erfolgreich).toBe(10);
+      expect(begrenzt).toBe(4);
+      const bestand = await store.zaehleBilderFuerListe(liste.id);
+      expect(bestand.unverknuepft).toBe(10);
+    } finally {
+      await fetch(`${baseUrl}/api/listen/${liste.id}`, {
+        method: 'DELETE',
+        headers: { Cookie: cookie },
+      });
+    }
+  });
+
+  it('schützt parallele PUT-Foto-Änderungen atomar gegen Löschen aktiver Bilder und verwaiste Uploads', async () => {
+    const cookie = await anmelden('max@wg-koblenz.de');
+    const listeRes = await fetch(`${baseUrl}/api/listen`, {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json', Cookie: cookie },
+      body: JSON.stringify({ name: 'Paralleler-Foto-Tausch' }),
+    });
+    expect(listeRes.status).toBe(201);
+    const liste = (await listeRes.json()) as PflegeListeAntwort;
+
+    const bildHochladen = async () => {
+      const res = await fetch(`${baseUrl}/api/listen/${liste.id}/bilder`, {
+        method: 'POST',
+        headers: { 'Content-Type': 'image/png', Cookie: cookie },
+        body: PNG_BYTES,
+      });
+      expect(res.status).toBe(201);
+      return (await res.json()) as { id: string; url: string };
+    };
+
+    try {
+      const bildA = await bildHochladen();
+      const bildB = await bildHochladen();
+      const bildC = await bildHochladen();
+
+      const basisEintrag = {
+        name: 'Monstera Paralleltest',
+        kategorie: 'pflanze',
+        standort: 'Wohnzimmer',
+        aufgabe: 'Gießen',
+        intervall: { typ: 'woechentlich', uhrzeiten: ['09:00'], wochentage: [0], woechentag: 5 },
+      };
+
+      const angelegtRes = await fetch(`${baseUrl}/api/listen/${liste.id}/eintraege`, {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json', Cookie: cookie },
+        body: JSON.stringify({ ...basisEintrag, foto: bildA.url }),
+      });
+      expect(angelegtRes.status).toBe(201);
+      const eintrag = (await angelegtRes.json()) as { id: string };
+
+      const [putB, putC] = await Promise.all([
+        fetch(`${baseUrl}/api/listen/${liste.id}/eintraege/${eintrag.id}`, {
+          method: 'PUT',
+          headers: { 'Content-Type': 'application/json', Cookie: cookie },
+          body: JSON.stringify({ ...basisEintrag, name: 'Variante B', foto: bildB.url }),
+        }),
+        fetch(`${baseUrl}/api/listen/${liste.id}/eintraege/${eintrag.id}`, {
+          method: 'PUT',
+          headers: { 'Content-Type': 'application/json', Cookie: cookie },
+          body: JSON.stringify({ ...basisEintrag, name: 'Variante C', foto: bildC.url }),
+        }),
+      ]);
+
+      expect([putB.status, putC.status].sort()).toEqual([200, 409]);
+
+      const gewinnerBild = putB.status === 200 ? bildB : bildC;
+      const verliererBild = putB.status === 200 ? bildC : bildB;
+
+      // Gewinner-Foto bleibt abrufbar, altes Foto A und Verlierer-Foto wurden sauber bereinigt.
+      expect(
+        (await fetch(`${baseUrl}${gewinnerBild.url}`, { headers: { Cookie: cookie } })).status,
+      ).toBe(200);
+      expect((await fetch(`${baseUrl}${bildA.url}`, { headers: { Cookie: cookie } })).status).toBe(
+        404,
+      );
+      expect(
+        (await fetch(`${baseUrl}${verliererBild.url}`, { headers: { Cookie: cookie } })).status,
+      ).toBe(404);
+    } finally {
+      await fetch(`${baseUrl}/api/listen/${liste.id}`, {
+        method: 'DELETE',
+        headers: { Cookie: cookie },
+      });
+    }
   });
 });

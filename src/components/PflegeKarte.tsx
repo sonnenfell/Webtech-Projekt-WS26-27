@@ -4,7 +4,7 @@ import {
   formatiereIntervallKurz,
   formatiereNaechstenTermin,
   formatiereVergangen,
-} from '../utils/intervall';
+} from '../../shared/intervall';
 import { ErledigtButton } from './ErledigtButton';
 import { BlattIcon, HakenIcon, PfoteIcon, WarnungIcon } from './Icons';
 import styles from './PflegeKarte.module.css';

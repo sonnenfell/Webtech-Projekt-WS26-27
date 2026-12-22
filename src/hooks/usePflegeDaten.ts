@@ -2,6 +2,7 @@ import { useCallback, useEffect, useState } from 'react';
 import {
   ApiError,
   abmelden,
+  aendereMitgliedRolleApi,
   aktualisiereEintrag,
   aktualisiereListe,
   anmelden,
@@ -11,8 +12,10 @@ import {
   generiereCodeApi,
   holeAktuellenBenutzer,
   holeListen,
+  ladeBildHoch,
   loescheCodeApi,
   loescheEintrag,
+  loescheListeApi,
   markiereErledigtApi,
   registrieren,
   treteListeBei,
@@ -22,6 +25,7 @@ import {
 import type {
   Benutzer,
   CodeEinstellungen,
+  MitgliedRolle,
   PflegeEintrag,
   PflegeListe,
   Zugangscode,
@@ -58,6 +62,7 @@ function fehlerTextAusUnknown(err: unknown, fallback: string): string {
 export interface EintragSpeicherEingabe extends Omit<NeuerEintragDaten, 'foto'> {
   id?: string;
   foto?: string | null;
+  fotoDatei?: Blob;
   zuletztErledigtAm?: string;
   zuletztErledigtVon?: string;
   abgedecktBis?: string | null;
@@ -70,7 +75,7 @@ export interface RueckgaengigDaten {
 
 /**
  * Zentraler Daten- und API-Hook für Authentifizierung, Listen, Einträge,
- * Zugangscodes, Undo-Unterstützung und den minütlichen Zeit-Ticker.
+ * Bilder, Zugangscodes, Undo-Unterstützung und den minütlichen Zeit-Ticker.
  *
  * Fehlerbehandlung:
  * - Hintergrund-/Direktaktionen (Abmelden, Erledigen, Undo, Löschen) schreiben Fehler in `aktionsFehler`.
@@ -311,6 +316,12 @@ export function usePflegeDaten() {
       }
 
       return mitSpeicherStatus(async () => {
+        let endgueltigesFoto = daten.foto;
+        if (daten.fotoDatei) {
+          const hochgeladen = await ladeBildHoch(listeId, daten.fotoDatei);
+          endgueltigesFoto = hochgeladen.url;
+        }
+
         if (daten.id) {
           const updateDaten: EintragUpdateDaten = {
             name: daten.name,
@@ -318,10 +329,10 @@ export function usePflegeDaten() {
             standort: daten.standort,
             aufgabe: daten.aufgabe,
             intervall: daten.intervall,
-            foto: daten.foto,
+            foto: endgueltigesFoto ?? null,
             zuletztErledigtAm: daten.zuletztErledigtAm,
             zuletztErledigtVon: daten.zuletztErledigtVon,
-            abgedecktBis: daten.abgedecktBis,
+            abgedecktBis: daten.abgedecktBis ?? null,
           };
           const aktualisiert = await aktualisiereEintrag(listeId, daten.id, updateDaten);
           aktualisiereListeImState(listeId, (l) => ({
@@ -338,7 +349,7 @@ export function usePflegeDaten() {
           standort: daten.standort,
           aufgabe: daten.aufgabe,
           intervall: daten.intervall,
-          ...(typeof daten.foto === 'string' ? { foto: daten.foto } : {}),
+          ...(typeof endgueltigesFoto === 'string' ? { foto: endgueltigesFoto } : {}),
         };
         const erstellt = await erstelleEintrag(listeId, neuDaten);
         aktualisiereListeImState(listeId, (l) => ({
@@ -367,6 +378,7 @@ export function usePflegeDaten() {
             ...l,
             eintraege: l.eintraege.filter((e) => e.id !== eintragId),
           }));
+          setRueckgaengigDaten((prev) => (prev?.eintrag.id === eintragId ? null : prev));
           setMeldung(`${ziel?.name ?? 'Eintrag'} wurde gelöscht.`);
           return true;
         } catch (err) {
@@ -416,6 +428,24 @@ export function usePflegeDaten() {
     [aktualisiereListeImState, mitSpeicherStatus],
   );
 
+  const listeLoeschen = useCallback(
+    async (listeId: string): Promise<boolean> => {
+      const zielListe = listen.find((l) => l.id === listeId);
+      return mitSpeicherStatus(async () => {
+        await loescheListeApi(listeId);
+        const restListen = listen.filter((l) => l.id !== listeId);
+        setListen(restListen);
+        if (aktiveListeId === listeId || !restListen.some((l) => l.id === aktiveListeId)) {
+          aktualisiereAktiveListeId(restListen[0]?.id ?? '');
+        }
+        setRueckgaengigDaten((prev) => (prev?.listeId === listeId ? null : prev));
+        setMeldung(`Liste "${zielListe?.name ?? ''}" wurde dauerhaft gelöscht.`);
+        return true;
+      });
+    },
+    [aktiveListeId, aktualisiereAktiveListeId, listen, mitSpeicherStatus],
+  );
+
   const codeEinstellungenAendern = useCallback(
     async (listeId: string, einstellungen: CodeEinstellungen) =>
       mitSpeicherStatus(async () => {
@@ -454,6 +484,19 @@ export function usePflegeDaten() {
     [aktualisiereListeImState, mitSpeicherStatus],
   );
 
+  const mitgliedRolleAendern = useCallback(
+    async (listeId: string, userId: string, rolle: MitgliedRolle) =>
+      mitSpeicherStatus(async () => {
+        const aktualisiert = await aendereMitgliedRolleApi(listeId, userId, rolle);
+        aktualisiereListeImState(listeId, () => aktualisiert);
+        const mitglied = aktualisiert.mitglieder.find((m) => m.userId === userId);
+        setMeldung(
+          `${mitglied?.name ?? 'Mitglied'} hat jetzt die Rolle "${rolle === 'admin' ? 'Verwaltung' : 'Mitglied'}".`,
+        );
+      }),
+    [aktualisiereListeImState, mitSpeicherStatus],
+  );
+
   const mitgliedEntfernen = useCallback(
     async (listeId: string, userId: string): Promise<{ selbstVerlassen: boolean }> => {
       if (!aktiverBenutzer) {
@@ -469,6 +512,7 @@ export function usePflegeDaten() {
           const restListen = listen.filter((l) => l.id !== listeId);
           setListen(restListen);
           aktualisiereAktiveListeId(restListen[0]?.id ?? '');
+          setRueckgaengigDaten((prev) => (prev?.listeId === listeId ? null : prev));
           setMeldung(`Du hast die Liste "${zielListe?.name ?? ''}" verlassen.`);
           return { selbstVerlassen: true };
         }
@@ -510,9 +554,11 @@ export function usePflegeDaten() {
     neueListeErstellen,
     listeBeitreten,
     listenNameSpeichern,
+    listeLoeschen,
     codeEinstellungenAendern,
     codeGenerieren,
     codeEntfernen,
+    mitgliedRolleAendern,
     mitgliedEntfernen,
   };
 }

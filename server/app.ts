@@ -2,7 +2,10 @@ import { hostname } from 'node:os';
 import cors from 'cors';
 import express from 'express';
 import type { Express, NextFunction, Request, Response } from 'express';
+import type { CookieSecureModus } from './auth.ts';
+import type { RateLimitOptionen } from './rateLimit.ts';
 import { erstelleAuthRouter } from './routes/auth.ts';
+import { erstelleBilderRouter } from './routes/bilder.ts';
 import { erstelleListenRouter } from './routes/listen.ts';
 import type { PflegeStore } from './store.ts';
 
@@ -11,9 +14,29 @@ export interface AppOptionen {
   allowedOrigins?: string[];
   /** Protokolliert eingehende HTTP-Anfragen (Standard: aktiv außerhalb von Tests). */
   logRequests?: boolean;
+  /** Reverse-Proxy-Vertrauenseinstellung (Standard: false bzw. TRUST_PROXY). */
+  trustProxy?: boolean | number | string;
+  /** Steuerung des Secure-Attributs für Session-Cookies ("auto" prüft req.secure). */
+  cookieSecure?: CookieSecureModus;
+  /** Rate-Limiting für Auth-/Beitritts-Endpunkte (oder false zum Deaktivieren in Tests). */
+  rateLimit?: RateLimitOptionen | false;
 }
 
 const STANDARD_ORIGIN = 'http://localhost:5173';
+
+/** Parst TRUST_PROXY ("false"/"0", "true", positive Hop-Anzahl oder Proxy-Bereich), Standard: false. */
+export function parseTrustProxy(rohWert: string | undefined): boolean | number | string {
+  const bereinigt = rohWert?.trim();
+  if (!bereinigt) return false;
+  const klein = bereinigt.toLowerCase();
+  if (klein === 'false' || klein === '0') return false;
+  if (klein === 'true') return true;
+  if (/^\d+$/.test(bereinigt)) {
+    const anzahl = Number(bereinigt);
+    if (Number.isSafeInteger(anzahl) && anzahl > 0) return anzahl;
+  }
+  return bereinigt;
+}
 
 // Bei credentials: true verweigern Browser ein Wildcard-Origin ("*"); "*" wird daher konsequent verworfen.
 function normalisiereErlaubteOrigins(eintraege: string[]): string[] {
@@ -33,6 +56,7 @@ function parseErlaubteOrigins(rohWert: string | undefined): string[] {
 export function createApp(store: PflegeStore, options: AppOptionen = {}): Express {
   const app = express();
   app.disable('x-powered-by');
+  app.set('trust proxy', options.trustProxy ?? parseTrustProxy(process.env.TRUST_PROXY));
 
   const erlaubteOrigins =
     options.allowedOrigins && options.allowedOrigins.length > 0
@@ -51,6 +75,7 @@ export function createApp(store: PflegeStore, options: AppOptionen = {}): Expres
         callback(null, false);
       },
       credentials: true,
+      exposedHeaders: ['Location', 'Retry-After'],
     }),
   );
 
@@ -60,30 +85,34 @@ export function createApp(store: PflegeStore, options: AppOptionen = {}): Expres
     options.logRequests ?? (process.env.NODE_ENV !== 'test' && !process.env.VITEST);
   if (anfragenLoggen) {
     const instanz = hostname();
-    app.use((req, res, next) => {
-      void res;
+    app.use((req, _res, next) => {
       console.log(`[${instanz}] ${req.method} ${req.url}`);
       next();
     });
   }
 
-  app.get('/api/health', (req, res) => {
-    void req;
+  app.get('/api/health', (_req, res) => {
     res.status(200).json({ status: 'ok' });
   });
 
-  app.use('/api/auth', erstelleAuthRouter(store));
-  app.use('/api/listen', erstelleListenRouter(store));
+  app.use(
+    '/api/auth',
+    erstelleAuthRouter(store, {
+      cookieSecure: options.cookieSecure,
+      rateLimit: options.rateLimit,
+    }),
+  );
+  app.use('/api/listen', erstelleListenRouter(store, { rateLimit: options.rateLimit }));
+  app.use('/api/bilder', erstelleBilderRouter(store));
 
   // 404-Fallback für unbekannte API-Endpunkte (Express 5 kompatibel ohne Wildcard-Pfad)
-  app.use('/api', (req, res) => {
-    void req;
+  app.use('/api', (_req, res) => {
     res.status(404).json({ error: 'API-Endpunkt nicht gefunden.' });
   });
 
   // Zentraler Error-Handler (JSON-Syntaxfehler, PayloadTooLarge und unerwartete Fehler)
-  app.use((err: unknown, req: Request, res: Response, next: NextFunction) => {
-    void req;
+  app.use((err: unknown, _req: Request, res: Response, next: NextFunction) => {
+    // 4. Parameter ist für Express zur Erkennung als Error-Middleware zwingend erforderlich.
     void next;
 
     if (typeof err === 'object' && err !== null) {
@@ -93,7 +122,7 @@ export function createApp(store: PflegeStore, options: AppOptionen = {}): Expres
         fehlerObj.status === 413 ||
         fehlerObj.statusCode === 413
       ) {
-        res.status(413).json({ error: 'Anfragekörper ist zu groß (maximal 2 MB).' });
+        res.status(413).json({ error: 'Anfragekörper ist zu groß.' });
         return;
       }
       if (

@@ -1,9 +1,11 @@
-import type { CodeEinstellungen, Zugangscode } from '../types/pflege';
+/** Gemeinsame Zugangscode-Generierung, Normalisierung und Gültigkeitsprüfung für Frontend und Backend. */
+import type { CodeEinstellungen, Zugangscode } from './types.ts';
 
 export const CODE_GUELTIGKEIT_24H_MS = 24 * 60 * 60 * 1000;
+// Bewusst ohne leicht verwechselbare Zeichen (0/O, 1/I); 32 Zeichen = Teiler von 256 (kein Modulo-Bias).
 const CODE_ZEICHEN = 'ABCDEFGHJKLMNPQRSTUVWXYZ23456789';
 
-/** Generiert einen gut lesbaren 8-stelligen Zugangscode (z. B. "K4M9-P2XQ"). */
+/** Generiert einen kryptografisch sicheren 8-stelligen Zugangscode (Format "XXXX-XXXX"). */
 export function generiereZugangscode(): string {
   const zufallsBytes = new Uint8Array(8);
   globalThis.crypto.getRandomValues(zufallsBytes);
@@ -12,6 +14,11 @@ export function generiereZugangscode(): string {
     (byte) => CODE_ZEICHEN[byte % CODE_ZEICHEN.length],
   );
   return `${zeichen.slice(0, 4).join('')}-${zeichen.slice(4, 8).join('')}`;
+}
+
+/** Normalisiert vom Benutzer eingegebene Codes (Großschrift, ohne Leerzeichen). */
+export function normalisiereCodeEingabe(eingabe: string): string {
+  return eingabe.trim().toUpperCase().replace(/\s+/g, '');
 }
 
 /** Berechnet die verbleibende Gültigkeitsdauer eines Codes in Millisekunden (null = unbegrenzt). */
@@ -64,9 +71,4 @@ export function formatiereRestgueltigkeit(
   const minuten = gesamtMinuten % 60;
   const zeit = stunden > 0 ? `${stunden} Std. ${minuten} Min.` : `${minuten} Min.`;
   return einstellungen.einmalig ? `Einmalcode, noch ${zeit} gültig` : `Noch ${zeit} gültig`;
-}
-
-/** Normalisiert vom Benutzer eingegebene Codes (Großschrift, ohne Leerzeichen). */
-export function normalisiereCodeEingabe(eingabe: string): string {
-  return eingabe.trim().toUpperCase().replace(/\s+/g, '');
 }

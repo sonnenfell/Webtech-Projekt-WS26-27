@@ -1,6 +1,12 @@
 import { useEffect, useRef, useState } from 'react';
-import type { Benutzer, CodeEinstellungen, ListenMitglied, PflegeListe } from '../types/pflege';
-import { formatiereRestgueltigkeit, gueltigeCodesFiltern } from '../utils/codes';
+import type {
+  Benutzer,
+  CodeEinstellungen,
+  ListenMitglied,
+  MitgliedRolle,
+  PflegeListe,
+} from '../types/pflege';
+import { formatiereRestgueltigkeit, gueltigeCodesFiltern } from '../../shared/codes';
 import { BestaetigungsDialog } from './BestaetigungsDialog';
 import { PlusIcon } from './Icons';
 import { ZurueckButton } from './ZurueckButton';
@@ -11,7 +17,9 @@ interface ListenEinstellungenProps {
   aktuellerBenutzer: Benutzer;
   speichert?: boolean;
   onNameSpeichern: (neuerName: string) => Promise<void>;
+  onMitgliedRolleAendern: (userId: string, rolle: MitgliedRolle) => Promise<void>;
   onMitgliedEntfernen: (userId: string) => Promise<void>;
+  onListeLoeschen: () => Promise<void>;
   onCodeEinstellungenAendern: (neu: CodeEinstellungen) => Promise<void>;
   onCodeGenerieren: () => Promise<void>;
   onCodeEntfernen: (codeId: string) => Promise<void>;
@@ -19,8 +27,8 @@ interface ListenEinstellungenProps {
 }
 
 /**
- * Listeneinstellungen samt rollenbasierter Nutzer- und Zugangsverwaltung:
- * - Verwaltung (admin): Listenname ändern, Mitglieder entfernen, Code-Optionen & Codes verwalten
+ * Listeneinstellungen samt rollenbasierter Nutzer-, Zugangs- und Listenverwaltung:
+ * - Verwaltung (admin): Listenname ändern, Rollen übertragen, Mitglieder entfernen, Codes verwalten, Liste löschen
  * - Reguläres Mitglied: Nur-Lesen-Ansicht und Möglichkeit, die Liste selbst zu verlassen
  */
 export function ListenEinstellungen({
@@ -28,7 +36,9 @@ export function ListenEinstellungen({
   aktuellerBenutzer,
   speichert = false,
   onNameSpeichern,
+  onMitgliedRolleAendern,
   onMitgliedEntfernen,
+  onListeLoeschen,
   onCodeEinstellungenAendern,
   onCodeGenerieren,
   onCodeEntfernen,
@@ -39,6 +49,7 @@ export function ListenEinstellungen({
   const [fehler, setFehler] = useState('');
   const [kopiertId, setKopiertId] = useState('');
   const [entfernenKandidat, setEntfernenKandidat] = useState<ListenMitglied | null>(null);
+  const [listeLoeschenOffen, setListeLoeschenOffen] = useState(false);
   const [lokalBeschaeftigt, setLokalBeschaeftigt] = useState(false);
   const [jetzt, setJetzt] = useState(() => new Date());
   const kopiertTimerRef = useRef<number | null>(null);
@@ -174,8 +185,9 @@ export function ListenEinstellungen({
               // noch ohne Verwaltungsperson zurückbleiben
               const istLetztesMitglied = liste.mitglieder.length <= 1;
               const istEigenesKonto = mitglied.userId === aktuellerBenutzer.id;
+              const istEinzigerAdmin = mitglied.rolle === 'admin' && anzahlAdmins <= 1;
               const istEinzigerAdminMitWeiteren =
-                mitglied.rolle === 'admin' && anzahlAdmins <= 1 && liste.mitglieder.length > 1;
+                istEinzigerAdmin && liste.mitglieder.length > 1;
               const entfernenGesperrt = istLetztesMitglied || istEinzigerAdminMitWeiteren;
 
               let sperrGrund: string | undefined;
@@ -185,6 +197,11 @@ export function ListenEinstellungen({
                 sperrGrund =
                   'Die einzige Verwaltungsperson kann nicht entfernt werden, solange weitere Mitglieder vorhanden sind.';
               }
+
+              const naechsteRolle: MitgliedRolle =
+                mitglied.rolle === 'admin' ? 'mitglied' : 'admin';
+              const rolleHerabstufenGesperrt =
+                mitglied.rolle === 'admin' && istEinzigerAdmin;
 
               return (
                 <li key={mitglied.userId} className={styles.mitgliedEintrag}>
@@ -202,15 +219,42 @@ export function ListenEinstellungen({
                   </div>
 
                   {istAdmin ? (
-                    <button
-                      type="button"
-                      className={`${styles.knopfKlein} ${styles.knopfKleinGefahr}`}
-                      disabled={beschaeftigt || entfernenGesperrt}
-                      title={sperrGrund}
-                      onClick={() => setEntfernenKandidat(mitglied)}
-                    >
-                      {istEigenesKonto ? 'Liste verlassen' : 'Entfernen'}
-                    </button>
+                    <div className={styles.mitgliedAktionen}>
+                      <button
+                        type="button"
+                        className={styles.knopfKlein}
+                        disabled={beschaeftigt || rolleHerabstufenGesperrt}
+                        title={
+                          rolleHerabstufenGesperrt
+                            ? 'Mindestens eine Verwaltungsperson muss in der Liste verbleiben.'
+                            : undefined
+                        }
+                        aria-label={
+                          mitglied.rolle === 'admin'
+                            ? `${mitglied.name} als Mitglied einstufen`
+                            : `${mitglied.name} zur Verwaltung machen`
+                        }
+                        onClick={() => {
+                          void fuehreAktionAus(
+                            () => onMitgliedRolleAendern(mitglied.userId, naechsteRolle),
+                            'Die Rolle konnte nicht geändert werden.',
+                          );
+                        }}
+                      >
+                        {mitglied.rolle === 'admin'
+                          ? 'Als Mitglied einstufen'
+                          : 'Zur Verwaltung machen'}
+                      </button>
+                      <button
+                        type="button"
+                        className={`${styles.knopfKlein} ${styles.knopfKleinGefahr}`}
+                        disabled={beschaeftigt || entfernenGesperrt}
+                        title={sperrGrund}
+                        onClick={() => setEntfernenKandidat(mitglied)}
+                      >
+                        {istEigenesKonto ? 'Liste verlassen' : 'Entfernen'}
+                      </button>
+                    </div>
                   ) : (
                     istEigenesKonto && (
                       <button
@@ -358,6 +402,24 @@ export function ListenEinstellungen({
             </p>
           )}
         </section>
+
+        {istAdmin && (
+          <section className={styles.sektion} aria-labelledby="sektion-liste-loeschen">
+            <h2 id="sektion-liste-loeschen">Liste löschen</h2>
+            <p className="sektion-erklaerung">
+              Entfernt diese Liste inklusive aller Pflegeeinträge, Fotos und Zugangscodes dauerhaft
+              für alle Mitglieder.
+            </p>
+            <button
+              type="button"
+              className={`${styles.knopfKlein} ${styles.knopfKleinGefahr}`}
+              disabled={beschaeftigt}
+              onClick={() => setListeLoeschenOffen(true)}
+            >
+              Liste dauerhaft löschen
+            </button>
+          </section>
+        )}
       </div>
 
       {entfernenKandidat && (
@@ -381,6 +443,23 @@ export function ListenEinstellungen({
             );
           }}
           onAbbrechen={() => setEntfernenKandidat(null)}
+        />
+      )}
+
+      {listeLoeschenOffen && (
+        <BestaetigungsDialog
+          titel="Liste wirklich löschen?"
+          beschreibung={`Möchtest du die Liste "${liste.name}" inklusive aller Einträge und Fotos dauerhaft löschen?`}
+          bestaetigenText="Ja, Liste löschen"
+          disabled={beschaeftigt}
+          onBestaetigen={() => {
+            setListeLoeschenOffen(false);
+            void fuehreAktionAus(
+              () => onListeLoeschen(),
+              'Die Liste konnte nicht gelöscht werden.',
+            );
+          }}
+          onAbbrechen={() => setListeLoeschenOffen(false)}
         />
       )}
 

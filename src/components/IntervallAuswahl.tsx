@@ -4,7 +4,7 @@ import {
   ALLE_WOCHENTAGE,
   WOCHENTAGE_KURZ,
   formatiereIntervallKurz,
-} from '../utils/intervall';
+} from '../../shared/intervall';
 import { ChevronUntenIcon, PlusIcon } from './Icons';
 import styles from './IntervallAuswahl.module.css';
 
@@ -37,6 +37,7 @@ function initialisiereZeilen(uhrzeiten: string[]): UhrzeitZeile[] {
 /**
  * Ausklappbares Intervall-Feld:
  * - Liste von 1 bis 5 Uhrzeiten (mit stabilen Zeilen-IDs gegen State-Sprünge beim Entfernen)
+ * - Synchronisiert externe Prop-Änderungen an `wert.uhrzeiten` während des Renderns
  * - Dropdown mit "Täglich", "Wöchentlich" und "Benutzerdefiniert"
  * - Bei "Benutzerdefiniert" erscheinen 7 Wochentags-Buttons (Mo..So), standardmäßig alle aktiv
  */
@@ -51,6 +52,16 @@ export function IntervallAuswahl({
   const [zeilen, setZeilen] = useState<UhrzeitZeile[]>(() =>
     initialisiereZeilen(wert.uhrzeiten),
   );
+  const propUhrzeitenSchluessel = wert.uhrzeiten.join('|');
+  const [letzterPropSchluessel, setLetzterPropSchluessel] = useState(propUhrzeitenSchluessel);
+
+  if (propUhrzeitenSchluessel !== letzterPropSchluessel) {
+    setLetzterPropSchluessel(propUhrzeitenSchluessel);
+    const internerSchluessel = zeilen.map((z) => z.wert).join('|');
+    if (internerSchluessel !== propUhrzeitenSchluessel) {
+      setZeilen(initialisiereZeilen(wert.uhrzeiten));
+    }
+  }
 
   function uhrzeitAendern(zeilenId: string, neueZeit: string) {
     const aktualisiert = zeilen.map((z) =>
