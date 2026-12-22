@@ -46,6 +46,8 @@
 
 html {
   -webkit-text-size-adjust: 100%;
+  /* Sorgt beim Scrollen dafür, dass fokussierte Elemente nicht hinter dem fixierten Header verschwinden (WCAG 2.2 SC 2.4.11) */
+  scroll-padding-top: 80px;
 }
 
 body {
