@@ -522,34 +522,100 @@ describe('PflegeRunde MongoDB-Integrationstest', () => {
       expect(angelegtRes.status).toBe(201);
       const eintrag = (await angelegtRes.json()) as { id: string };
 
-      const [putB, putC] = await Promise.all([
-        fetch(`${baseUrl}/api/listen/${liste.id}/eintraege/${eintrag.id}`, {
-          method: 'PUT',
-          headers: { 'Content-Type': 'application/json', Cookie: cookie },
-          body: JSON.stringify({ ...basisEintrag, name: 'Variante B', foto: bildB.url }),
-        }),
-        fetch(`${baseUrl}/api/listen/${liste.id}/eintraege/${eintrag.id}`, {
-          method: 'PUT',
-          headers: { 'Content-Type': 'application/json', Cookie: cookie },
-          body: JSON.stringify({ ...basisEintrag, name: 'Variante C', foto: bildC.url }),
-        }),
-      ]);
+      // Deterministische Barriere in bindeBildAnEintrag (zwischen Read und CAS-Update):
+      // erzwingt echte Überlappung, sodass beide PUT-Anfragen dasselbe Ausgangsfoto sehen.
+      let barriereAktiv = true;
+      let ankoemmlinge = 0;
+      let barriereFreigeben: (() => void) | undefined;
+      let barriereTimer: ReturnType<typeof setTimeout> | undefined;
+      const barriereVersprechen = new Promise<void>((resolve) => {
+        barriereFreigeben = () => {
+          if (barriereTimer !== undefined) {
+            clearTimeout(barriereTimer);
+            barriereTimer = undefined;
+          }
+          resolve();
+        };
+        barriereTimer = setTimeout(() => {
+          barriereTimer = undefined;
+          resolve();
+        }, 2_000);
+      });
 
-      expect([putB.status, putC.status].sort()).toEqual([200, 409]);
+      const barriereStore = new Proxy(store, {
+        get(target, prop, receiver) {
+          if (prop === 'bindeBildAnEintrag') {
+            return async (
+              bildId: string,
+              zielListeId: string,
+              eintragId: string,
+              jetzt?: Date,
+            ): Promise<boolean> => {
+              if (barriereAktiv) {
+                ankoemmlinge += 1;
+                if (ankoemmlinge >= 2) {
+                  barriereAktiv = false;
+                  barriereFreigeben?.();
+                } else {
+                  await barriereVersprechen;
+                }
+              }
+              return target.bindeBildAnEintrag(bildId, zielListeId, eintragId, jetzt);
+            };
+          }
+          const wert: unknown = Reflect.get(target, prop, target);
+          return typeof wert === 'function' ? wert.bind(target) : (wert ?? Reflect.get(target, prop, receiver));
+        },
+      });
 
-      const gewinnerBild = putB.status === 200 ? bildB : bildC;
-      const verliererBild = putB.status === 200 ? bildC : bildB;
+      const barriereApp = createApp(barriereStore, { rateLimit: false });
+      let barriereServer!: Server;
+      await new Promise<void>((resolve) => {
+        barriereServer = barriereApp.listen(0, '127.0.0.1', () => resolve());
+      });
 
-      // Gewinner-Foto bleibt abrufbar, altes Foto A und Verlierer-Foto wurden sauber bereinigt.
-      expect(
-        (await fetch(`${baseUrl}${gewinnerBild.url}`, { headers: { Cookie: cookie } })).status,
-      ).toBe(200);
-      expect((await fetch(`${baseUrl}${bildA.url}`, { headers: { Cookie: cookie } })).status).toBe(
-        404,
-      );
-      expect(
-        (await fetch(`${baseUrl}${verliererBild.url}`, { headers: { Cookie: cookie } })).status,
-      ).toBe(404);
+      try {
+        const barriereUrl = `http://127.0.0.1:${(barriereServer.address() as AddressInfo).port}`;
+
+        const [putB, putC] = await Promise.all([
+          fetch(`${barriereUrl}/api/listen/${liste.id}/eintraege/${eintrag.id}`, {
+            method: 'PUT',
+            headers: { 'Content-Type': 'application/json', Cookie: cookie },
+            body: JSON.stringify({ ...basisEintrag, name: 'Variante B', foto: bildB.url }),
+          }),
+          fetch(`${barriereUrl}/api/listen/${liste.id}/eintraege/${eintrag.id}`, {
+            method: 'PUT',
+            headers: { 'Content-Type': 'application/json', Cookie: cookie },
+            body: JSON.stringify({ ...basisEintrag, name: 'Variante C', foto: bildC.url }),
+          }),
+        ]);
+
+        expect(ankoemmlinge).toBe(2);
+        expect([putB.status, putC.status].sort((a, b) => a - b)).toEqual([200, 409]);
+
+        const gewinnerBild = putB.status === 200 ? bildB : bildC;
+        const verliererBild = putB.status === 200 ? bildC : bildB;
+
+        // Gewinner-Foto bleibt abrufbar, altes Foto A und Verlierer-Foto wurden sauber bereinigt.
+        expect(
+          (await fetch(`${baseUrl}${gewinnerBild.url}`, { headers: { Cookie: cookie } })).status,
+        ).toBe(200);
+        expect((await fetch(`${baseUrl}${bildA.url}`, { headers: { Cookie: cookie } })).status).toBe(
+          404,
+        );
+        expect(
+          (await fetch(`${baseUrl}${verliererBild.url}`, { headers: { Cookie: cookie } })).status,
+        ).toBe(404);
+        expect(await store.zaehleBilderFuerListe(liste.id)).toEqual({
+          gesamt: 1,
+          unverknuepft: 0,
+        });
+      } finally {
+        barriereFreigeben?.();
+        await new Promise<void>((resolve, reject) => {
+          barriereServer.close((err) => (err ? reject(err) : resolve()));
+        });
+      }
     } finally {
       await fetch(`${baseUrl}/api/listen/${liste.id}`, {
         method: 'DELETE',
