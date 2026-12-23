@@ -45,7 +45,9 @@
     "lint": "expo lint"
   },
   "overrides": {
+    "css-select": "^7.0.0",
     "css-what": "^8.1.0",
+    "domutils": "^4.1.2",
     "minimatch": "^11.0.21",
     "plist": "^5.2.2"
   },
