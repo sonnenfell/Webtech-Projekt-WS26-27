@@ -12,11 +12,14 @@ import {
 } from 'react-native';
 import { usePflege } from '../context/PflegeContext';
 import { normalisiereCodeEingabe } from '../domain/codes';
-import { abstand, farben, radien } from '../theme';
+import { abstand, radien, useFarben, useThemenStyles } from '../theme';
+import type { FarbPalette } from '../theme';
 import { zurueckOderStartseite } from '../utils/navigation';
 
 export default function ListeBeitretenScreen() {
   const router = useRouter();
+  const farben = useFarben();
+  const styles = useThemenStyles(erstelleStyles);
   const { benutzer, laedt, speichert, listeBeitreten } = usePflege();
 
   const [codeEingabe, setCodeEingabe] = useState('');
@@ -130,7 +133,8 @@ export default function ListeBeitretenScreen() {
   );
 }
 
-const styles = StyleSheet.create({
+const erstelleStyles = (farben: FarbPalette) =>
+  StyleSheet.create({
   scroll: {
     flex: 1,
     backgroundColor: farben.bgSeite,

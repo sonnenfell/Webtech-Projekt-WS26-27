@@ -1041,4 +1041,24 @@ describe('PflegeRunde Frontend (API-Integration)', () => {
       ),
     ).toBe(true);
   });
+
+  it('rendert semantische <time dateTime>-Elemente in Aufgabenkarten und bei 24-Stunden-Zugangscodes', async () => {
+    const user = userEvent.setup();
+    erstelleMockFetch({ startBenutzer: 'max' });
+    render(<App />);
+
+    await screen.findByRole('button', { name: 'WG-Haushalt' });
+
+    const kartenZeiten = document.querySelectorAll('article time[datetime]');
+    expect(kartenZeiten.length).toBeGreaterThanOrEqual(2);
+    for (const zeitEl of kartenZeiten) {
+      expect(zeitEl.getAttribute('datetime')).toMatch(/^\d{4}-\d{2}-\d{2}T/);
+    }
+
+    await user.click(screen.getByRole('button', { name: /Einstellungen für WG-Haushalt/i }));
+    const codesListe = await screen.findByRole('list', { name: 'Aktuell gültige Zugangscodes' });
+    const codeZeit = codesListe.querySelector('time[datetime]');
+    expect(codeZeit).not.toBeNull();
+    expect(codeZeit?.getAttribute('datetime')).toMatch(/^\d{4}-\d{2}-\d{2}T/);
+  });
 });

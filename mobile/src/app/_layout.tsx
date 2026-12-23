@@ -3,9 +3,11 @@ import { Stack } from 'expo-router';
 import { StatusBar } from 'expo-status-bar';
 import { SafeAreaProvider } from 'react-native-safe-area-context';
 import { PflegeProvider } from '../context/PflegeContext';
-import { farben } from '../theme';
+import { useFarben } from '../theme';
 
 export default function RootLayout() {
+  const farben = useFarben();
+
   return (
     <SafeAreaProvider>
       <PflegeProvider>

@@ -8,7 +8,8 @@ import {
   WOCHENTAGE_KURZ,
 } from '../domain/intervall';
 import type { IntervallConfig, IntervallTyp } from '../domain/types';
-import { abstand, farben, radien } from '../theme';
+import { abstand, radien, useFarben, useThemenStyles } from '../theme';
+import type { FarbPalette } from '../theme';
 
 interface IntervallAuswahlProps {
   wert: IntervallConfig;
@@ -33,6 +34,8 @@ export function IntervallAuswahl({
   onUhrzeitenAendern,
   onConfigAendern,
 }: IntervallAuswahlProps) {
+  const farben = useFarben();
+  const styles = useThemenStyles(erstelleStyles);
   const [offen, setOffen] = useState(false);
   const [tagHinweis, setTagHinweis] = useState('');
 
@@ -215,7 +218,8 @@ export function IntervallAuswahl({
   );
 }
 
-const styles = StyleSheet.create({
+const erstelleStyles = (farben: FarbPalette) =>
+  StyleSheet.create({
   container: {
     gap: abstand.sm,
   },

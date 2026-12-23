@@ -15,10 +15,13 @@ import {
 import { BenutzerMenueModal } from '../components/BenutzerMenueModal';
 import { PflegeKarte } from '../components/PflegeKarte';
 import { usePflege } from '../context/PflegeContext';
-import { abstand, farben, radien } from '../theme';
+import { abstand, radien, useFarben, useThemenStyles } from '../theme';
+import type { FarbPalette } from '../theme';
 
 export default function StartseiteScreen() {
   const router = useRouter();
+  const farben = useFarben();
+  const styles = useThemenStyles(erstelleStyles);
   const {
     benutzer,
     listen,
@@ -313,7 +316,8 @@ export default function StartseiteScreen() {
   );
 }
 
-const styles = StyleSheet.create({
+const erstelleStyles = (farben: FarbPalette) =>
+  StyleSheet.create({
   seite: {
     flex: 1,
     backgroundColor: farben.bgSeite,

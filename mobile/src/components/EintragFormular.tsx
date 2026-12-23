@@ -19,7 +19,8 @@ import {
 } from '../domain/intervall';
 import { parseLokalDatum, zuLokalDatumText } from '../domain/zeitpunkt';
 import type { Benutzer, IntervallConfig, Kategorie, PflegeEintrag } from '../domain/types';
-import { abstand, farben, radien } from '../theme';
+import { abstand, radien, useFarben, useThemenStyles } from '../theme';
+import type { FarbPalette } from '../theme';
 import { loeseBildQuelle } from '../utils/bilder';
 import { IntervallAuswahl } from './IntervallAuswahl';
 
@@ -42,6 +43,8 @@ export function EintragFormular({
   onSpeichern,
   onAbbrechen,
 }: EintragFormularProps) {
+  const farben = useFarben();
+  const styles = useThemenStyles(erstelleStyles);
   const [name, setName] = useState(eintrag?.name ?? '');
   const [kategorie, setKategorie] = useState<Kategorie>(eintrag?.kategorie ?? 'pflanze');
   const [standort, setStandort] = useState(eintrag?.standort ?? '');
@@ -375,7 +378,8 @@ export function EintragFormular({
   );
 }
 
-const styles = StyleSheet.create({
+const erstelleStyles = (farben: FarbPalette) =>
+  StyleSheet.create({
   scroll: {
     flex: 1,
     backgroundColor: farben.bgSeite,

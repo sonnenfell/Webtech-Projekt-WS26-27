@@ -107,7 +107,7 @@ export function createApp(store: PflegeStore, options: AppOptionen = {}): Expres
     next();
   });
 
-  app.use(express.json({ limit: '2mb' }));
+  app.use(express.json({ limit: '64kb' }));
 
   const anfragenLoggen =
     options.logRequests ?? (process.env.NODE_ENV !== 'test' && !process.env.VITEST);

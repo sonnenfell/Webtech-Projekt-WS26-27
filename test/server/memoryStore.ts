@@ -4,6 +4,7 @@ import type {
   BeitrittErgebnis,
   BildBestand,
   BildErstellenErgebnis,
+  EintragErledigtUpdate,
   EintragErsetzenErgebnis,
   ListeUpdateFelder,
   MitgliedEntfernenErgebnis,
@@ -85,15 +86,20 @@ export class InMemoryPflegeStore implements PflegeStore {
     if (!ziel) return [];
     const treffer: BenutzerDokument[] = [];
     for (const konto of this.benutzer.values()) {
-      if (konto.name.trim().toLowerCase() === ziel) {
+      const normalisiert = konto.nameNormalisiert ?? konto.name.trim().toLowerCase();
+      if (normalisiert === ziel) {
         treffer.push({ ...konto });
+        if (treffer.length >= 2) break;
       }
     }
     return treffer;
   }
 
   async erstelleBenutzer(benutzer: BenutzerDokument): Promise<void> {
-    this.benutzer.set(benutzer.id, { ...benutzer });
+    this.benutzer.set(benutzer.id, {
+      ...benutzer,
+      nameNormalisiert: benutzer.name.trim().toLowerCase(),
+    });
   }
 
   async erstelleSitzung(sitzung: SitzungDokument): Promise<void> {
@@ -133,7 +139,12 @@ export class InMemoryPflegeStore implements PflegeStore {
   }
 
   async erstelleListe(liste: PflegeListeDokument): Promise<void> {
-    this.listen.set(liste.id, kloneListe(liste));
+    const kopie = kloneListe(liste);
+    kopie.zugangscodes = kopie.zugangscodes.map((c) => ({
+      ...c,
+      code: normalisiereCodeEingabe(c.code),
+    }));
+    this.listen.set(liste.id, kopie);
   }
 
   async aktualisiereListeFelder(
@@ -224,6 +235,29 @@ export class InMemoryPflegeStore implements PflegeStore {
     return 'ok';
   }
 
+  async aktualisiereEintragErledigt(
+    listeId: string,
+    eintragId: string,
+    aenderungen: EintragErledigtUpdate,
+  ): Promise<PflegeEintrag | null> {
+    const liste = this.listen.get(listeId);
+    if (!liste) return null;
+    const eintrag = liste.eintraege.find((e) => e.id === eintragId);
+    if (!eintrag) return null;
+
+    eintrag.zuletztErledigtAm = aenderungen.zuletztErledigtAm;
+    eintrag.zuletztErledigtVon = aenderungen.zuletztErledigtVon;
+    if (aenderungen.woechentag !== undefined) {
+      eintrag.intervall.woechentag = aenderungen.woechentag;
+    }
+    if (aenderungen.abgedecktBis !== null) {
+      eintrag.abgedecktBis = aenderungen.abgedecktBis;
+    } else {
+      delete eintrag.abgedecktBis;
+    }
+    return structuredClone(eintrag);
+  }
+
   async loescheEintragAusListe(listeId: string, eintragId: string): Promise<PflegeEintrag | null> {
     const liste = this.listen.get(listeId);
     if (!liste) return null;
@@ -236,7 +270,10 @@ export class InMemoryPflegeStore implements PflegeStore {
   async fuegeCodeHinzu(listeId: string, code: Zugangscode): Promise<boolean> {
     const liste = this.listen.get(listeId);
     if (!liste) return false;
-    liste.zugangscodes.unshift({ ...code });
+    liste.zugangscodes.unshift({
+      ...code,
+      code: normalisiereCodeEingabe(code.code),
+    });
     return true;
   }
 

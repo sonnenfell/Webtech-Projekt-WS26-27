@@ -1,6 +1,7 @@
 /** Barrierefreier Bestätigungsdialog für destruktive Aktionen (Löschen / Verlassen). */
 import { Modal, Pressable, StyleSheet, Text, View } from 'react-native';
-import { abstand, farben, radien } from '../theme';
+import { abstand, radien, useThemenStyles } from '../theme';
+import type { FarbPalette } from '../theme';
 
 interface BestaetigungsModalProps {
   sichtbar: boolean;
@@ -23,6 +24,8 @@ export function BestaetigungsModal({
   onBestaetigen,
   onAbbrechen,
 }: BestaetigungsModalProps) {
+  const styles = useThemenStyles(erstelleStyles);
+
   return (
     <Modal
       visible={sichtbar}
@@ -69,7 +72,8 @@ export function BestaetigungsModal({
   );
 }
 
-const styles = StyleSheet.create({
+const erstelleStyles = (farben: FarbPalette) =>
+  StyleSheet.create({
   hintergrund: {
     flex: 1,
     backgroundColor: farben.overlay,

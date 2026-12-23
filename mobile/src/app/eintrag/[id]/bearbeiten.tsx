@@ -3,11 +3,14 @@ import { Redirect, useLocalSearchParams, useRouter } from 'expo-router';
 import { ActivityIndicator, Pressable, StyleSheet, Text, View } from 'react-native';
 import { EintragFormular } from '../../../components/EintragFormular';
 import { usePflege } from '../../../context/PflegeContext';
-import { abstand, farben, radien } from '../../../theme';
+import { abstand, radien, useFarben, useThemenStyles } from '../../../theme';
+import type { FarbPalette } from '../../../theme';
 import { zurueckOderStartseite } from '../../../utils/navigation';
 
 export default function EintragBearbeitenScreen() {
   const router = useRouter();
+  const farben = useFarben();
+  const styles = useThemenStyles(erstelleStyles);
   const params = useLocalSearchParams<{ id?: string; listeId?: string }>();
   const eintragId = typeof params.id === 'string' ? params.id : '';
   const paramListeId = typeof params.listeId === 'string' ? params.listeId : undefined;
@@ -61,7 +64,8 @@ export default function EintragBearbeitenScreen() {
   );
 }
 
-const styles = StyleSheet.create({
+const erstelleStyles = (farben: FarbPalette) =>
+  StyleSheet.create({
   zentriert: {
     flex: 1,
     alignItems: 'center',

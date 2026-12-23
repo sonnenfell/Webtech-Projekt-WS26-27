@@ -17,11 +17,14 @@ import { BestaetigungsModal } from '../components/BestaetigungsModal';
 import { usePflege } from '../context/PflegeContext';
 import { formatiereRestgueltigkeit, gueltigeCodesFiltern } from '../domain/codes';
 import type { ListenMitglied, MitgliedRolle } from '../domain/types';
-import { abstand, farben, radien } from '../theme';
+import { abstand, radien, useFarben, useThemenStyles } from '../theme';
+import type { FarbPalette } from '../theme';
 import { zurueckOderStartseite } from '../utils/navigation';
 
 export default function EinstellungenScreen() {
   const router = useRouter();
+  const farben = useFarben();
+  const styles = useThemenStyles(erstelleStyles);
   const {
     benutzer,
     aktiveListe,
@@ -533,7 +536,8 @@ export default function EinstellungenScreen() {
   );
 }
 
-const styles = StyleSheet.create({
+const erstelleStyles = (farben: FarbPalette) =>
+  StyleSheet.create({
   scroll: {
     flex: 1,
     backgroundColor: farben.bgSeite,
@@ -735,7 +739,7 @@ const styles = StyleSheet.create({
     fontSize: 20,
     fontWeight: '700',
     letterSpacing: 1.5,
-    color: farben.bgHeader,
+    color: farben.gruenText,
   },
   codeGueltigkeit: {
     fontSize: 13,

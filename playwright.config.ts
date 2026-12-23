@@ -14,12 +14,19 @@ export default defineConfig({
     baseURL: 'http://127.0.0.1:4173',
     trace: 'on-first-retry',
   },
-  // npm run test:e2e startet standardmäßig nur Chromium; Firefox und WebKit laufen optional über --project oder npm run test:e2e:all
+  // npm run test:e2e startet standardmäßig Chromium Desktop und mobile-chromium (Pixel 7); Firefox und WebKit laufen optional über --project oder npm run test:e2e:all
   projects: [
     {
       name: 'chromium',
       use: {
         ...devices['Desktop Chrome'],
+        ...(chromiumExecutablePath ? { launchOptions: { executablePath: chromiumExecutablePath } } : {}),
+      },
+    },
+    {
+      name: 'mobile-chromium',
+      use: {
+        ...devices['Pixel 7'],
         ...(chromiumExecutablePath ? { launchOptions: { executablePath: chromiumExecutablePath } } : {}),
       },
     },

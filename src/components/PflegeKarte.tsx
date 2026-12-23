@@ -28,7 +28,11 @@ export function PflegeKarte({
 }: PflegeKarteProps) {
   const status = berechneAufgabenStatus(eintrag, jetzt);
   const zuletztText = formatiereVergangen(eintrag.zuletztErledigtAm, jetzt);
+  const zuletztDateTime = Number.isNaN(Date.parse(eintrag.zuletztErledigtAm))
+    ? undefined
+    : eintrag.zuletztErledigtAm;
   const naechsterText = formatiereNaechstenTermin(status, jetzt);
+  const naechsterDateTime = status.naechsterTermin.toISOString();
   const kategorieName = eintrag.kategorie === 'haustier' ? 'Haustier' : 'Pflanze';
   const kategorieKlasse =
     eintrag.kategorie === 'haustier'
@@ -76,11 +80,14 @@ export function PflegeKarte({
         <p className={`${styles.status} ${statusKlasse}`}>
           {istGruen ? <HakenIcon size={16} /> : <WarnungIcon size={16} />}
           <span>
-            Zuletzt: {zuletztText} ({eintrag.zuletztErledigtVon})
+            Zuletzt: <time dateTime={zuletztDateTime}>{zuletztText}</time> (
+            {eintrag.zuletztErledigtVon})
           </span>
         </p>
 
-        <p className={`${styles.naechster}${naechsterKlasse}`}>{naechsterText}</p>
+        <p className={`${styles.naechster}${naechsterKlasse}`}>
+          <time dateTime={naechsterDateTime}>{naechsterText}</time>
+        </p>
       </a>
 
       <ErledigtButton

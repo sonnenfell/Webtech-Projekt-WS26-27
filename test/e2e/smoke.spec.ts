@@ -1,3 +1,4 @@
+import AxeBuilder from '@axe-core/playwright';
 import { expect, test, type Page } from '@playwright/test';
 
 const E2E_RESET_URL = 'http://127.0.0.1:3101/__e2e/reset';
@@ -8,6 +9,13 @@ async function erwarteKeinHorizontalenUeberlauf(page: Page) {
     clientWidth: document.documentElement.clientWidth,
   }));
   expect(werte.scrollWidth).toBeLessThanOrEqual(werte.clientWidth);
+}
+
+async function pruefeAxeWcagAA(page: Page) {
+  const ergebnis = await new AxeBuilder({ page })
+    .withTags(['wcag2a', 'wcag2aa', 'wcag21a', 'wcag21aa', 'wcag22aa'])
+    .analyze();
+  expect(ergebnis.violations).toEqual([]);
 }
 
 test.describe('PflegeRunde E2E-Smoke-Tests', () => {
@@ -210,5 +218,56 @@ test.describe('PflegeRunde E2E-Smoke-Tests', () => {
     expect(farben.backgroundColor).toBe('rgb(17, 24, 17)');
     expect(farben.color).toBe('rgb(238, 244, 237)');
     await erwarteKeinHorizontalenUeberlauf(page);
+  });
+
+  test('WCAG 2.2 AA (axe-core) & <time>: keine Verstöße in Light & Dark Mode', async ({
+    page,
+  }) => {
+    // 1. Anmeldung (Light & Dark Mode)
+    await page.goto('/');
+    await expect(page.getByRole('heading', { level: 1, name: 'Willkommen zurück' })).toBeVisible();
+    await pruefeAxeWcagAA(page);
+
+    await page.emulateMedia({ colorScheme: 'dark' });
+    await pruefeAxeWcagAA(page);
+
+    // 2. Startseite inkl. semantischer <time datetime>-Elemente (Light & Dark Mode)
+    await page.emulateMedia({ colorScheme: 'light' });
+    await page.getByRole('button', { name: /Max.*Direkt anmelden/i }).click();
+    await expect(page.getByRole('heading', { name: 'Katze Minka' })).toBeVisible();
+    const kartenZeiten = page.locator('article time[datetime]');
+    await expect(kartenZeiten.first()).toBeVisible();
+    expect(await kartenZeiten.count()).toBeGreaterThanOrEqual(2);
+    await pruefeAxeWcagAA(page);
+
+    await page.emulateMedia({ colorScheme: 'dark' });
+    await pruefeAxeWcagAA(page);
+
+    // 3. Detailansicht inkl. <time datetime> (Light & Dark Mode)
+    await page.emulateMedia({ colorScheme: 'light' });
+    await page.getByRole('link', { name: /Katze Minka/i }).click();
+    await expect(page.getByRole('heading', { level: 1, name: 'Katze Minka' })).toBeVisible();
+    await expect(page.locator('dl time[datetime]')).toHaveCount(2);
+    await pruefeAxeWcagAA(page);
+
+    await page.emulateMedia({ colorScheme: 'dark' });
+    await pruefeAxeWcagAA(page);
+
+    // 4. Formular (Neuer Eintrag)
+    await page.emulateMedia({ colorScheme: 'light' });
+    await page.getByRole('button', { name: 'Zurück' }).click();
+    await page.getByRole('button', { name: 'Neuer Eintrag' }).click();
+    await expect(page.getByRole('heading', { level: 1, name: 'Neuer Eintrag' })).toBeVisible();
+    await pruefeAxeWcagAA(page);
+
+    // 5. Listeneinstellungen inkl. <time datetime> bei 24-Stunden-Code (Light & Dark Mode)
+    await page.getByRole('button', { name: 'Abbrechen' }).click();
+    await page.getByRole('button', { name: /Einstellungen für WG-Haushalt/i }).click();
+    await expect(page.getByRole('heading', { level: 1, name: 'Listeneinstellungen' })).toBeVisible();
+    await expect(page.locator('ul[aria-label="Aktuell gültige Zugangscodes"] time[datetime]').first()).toBeVisible();
+    await pruefeAxeWcagAA(page);
+
+    await page.emulateMedia({ colorScheme: 'dark' });
+    await pruefeAxeWcagAA(page);
   });
 });

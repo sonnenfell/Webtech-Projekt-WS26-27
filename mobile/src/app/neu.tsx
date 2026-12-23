@@ -3,11 +3,14 @@ import { Redirect, useRouter } from 'expo-router';
 import { ActivityIndicator, Pressable, StyleSheet, Text, View } from 'react-native';
 import { EintragFormular } from '../components/EintragFormular';
 import { usePflege } from '../context/PflegeContext';
-import { abstand, farben, radien } from '../theme';
+import { abstand, radien, useFarben, useThemenStyles } from '../theme';
+import type { FarbPalette } from '../theme';
 import { zurueckOderStartseite } from '../utils/navigation';
 
 export default function NeuerEintragScreen() {
   const router = useRouter();
+  const farben = useFarben();
+  const styles = useThemenStyles(erstelleStyles);
   const { benutzer, aktiveListe, laedt, speichert, eintragSpeichern } = usePflege();
 
   if (laedt) {
@@ -67,7 +70,8 @@ export default function NeuerEintragScreen() {
   );
 }
 
-const styles = StyleSheet.create({
+const erstelleStyles = (farben: FarbPalette) =>
+  StyleSheet.create({
   zentriert: {
     flex: 1,
     alignItems: 'center',

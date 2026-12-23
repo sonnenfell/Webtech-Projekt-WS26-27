@@ -9,7 +9,7 @@ import MaterialCommunityIcons from '@expo/vector-icons/MaterialCommunityIcons';
 import { Pressable, StyleSheet, Text, View } from 'react-native';
 import Svg, { Circle } from 'react-native-svg';
 import type { AufgabenStatus } from '../domain/types';
-import { farben } from '../theme';
+import { useFarben } from '../theme';
 
 interface ErledigtButtonProps {
   eintragName: string;
@@ -27,6 +27,7 @@ export function ErledigtButton({
   disabled = false,
   onPress,
 }: ErledigtButtonProps) {
+  const farben = useFarben();
   const istVollFarbe = status.typ === 'faellig' || status.typ === 'ueberfaellig';
   const gelbLaenge = status.gelbAnteil * UMFANG;
   const labelText =
@@ -46,7 +47,7 @@ export function ErledigtButton({
       ? farben.rotRahmenDunkel
       : status.typ === 'faellig'
         ? farben.gelbKnopfRahmen
-        : farben.primaer;
+        : farben.gruenAkzent;
 
   const iconFarbe =
     status.typ === 'ueberfaellig'

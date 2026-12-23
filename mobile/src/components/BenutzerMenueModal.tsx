@@ -2,7 +2,8 @@
 import MaterialCommunityIcons from '@expo/vector-icons/MaterialCommunityIcons';
 import { Modal, Pressable, ScrollView, StyleSheet, Text, View } from 'react-native';
 import type { Benutzer, PflegeListe } from '../domain/types';
-import { abstand, farben, radien } from '../theme';
+import { abstand, radien, useFarben, useThemenStyles } from '../theme';
+import type { FarbPalette } from '../theme';
 
 interface BenutzerMenueModalProps {
   sichtbar: boolean;
@@ -27,6 +28,9 @@ export function BenutzerMenueModal({
   onListeBeitreten,
   onAbmelden,
 }: BenutzerMenueModalProps) {
+  const farben = useFarben();
+  const styles = useThemenStyles(erstelleStyles);
+
   return (
     <Modal visible={sichtbar} transparent animationType="fade" onRequestClose={onSchliessen}>
       <Pressable style={styles.hintergrund} onPress={onSchliessen}>
@@ -125,7 +129,8 @@ export function BenutzerMenueModal({
   );
 }
 
-const styles = StyleSheet.create({
+const erstelleStyles = (farben: FarbPalette) =>
+  StyleSheet.create({
   hintergrund: {
     flex: 1,
     backgroundColor: farben.overlay,

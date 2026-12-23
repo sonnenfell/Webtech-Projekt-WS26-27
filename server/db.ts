@@ -6,6 +6,7 @@ import type {
   BeitrittErgebnis,
   BildBestand,
   BildErstellenErgebnis,
+  EintragErledigtUpdate,
   EintragErsetzenErgebnis,
   ListeUpdateFelder,
   MitgliedEntfernenErgebnis,
@@ -27,10 +28,6 @@ import type {
   Zugangscode,
 } from './types.ts';
 import { extrahiereBildId } from './validation.ts';
-
-function escapeRegex(wert: string): string {
-  return wert.replace(/[.*+?^${}()|[\]\\]/g, '\\$&');
-}
 
 function istDuplicateKeyFehler(fehler: unknown): boolean {
   return (
@@ -98,6 +95,7 @@ export class MongoPflegeStore implements PflegeStore {
     await Promise.all([
       this.benutzerCol.createIndex({ id: 1 }, { unique: true }),
       this.benutzerCol.createIndex({ email: 1 }, { unique: true }),
+      this.benutzerCol.createIndex({ nameNormalisiert: 1 }),
       this.listenCol.createIndex({ id: 1 }, { unique: true }),
       this.listenCol.createIndex({ 'mitglieder.userId': 1 }),
       this.listenCol.createIndex({ 'zugangscodes.code': 1 }),
@@ -117,6 +115,17 @@ export class MongoPflegeStore implements PflegeStore {
       this.rateLimitsCol.createIndex({ schluessel: 1 }, { unique: true }),
       this.rateLimitsCol.createIndex({ laeuftAbAm: 1 }, { expireAfterSeconds: 0 }),
     ]);
+
+    // Bestandsdokumente ohne nameNormalisiert einmalig nachpflegen, damit der Index-Lookup greift
+    const ohneNormalisierung = await this.benutzerCol
+      .find({ nameNormalisiert: { $exists: false } }, { projection: { _id: 0, id: 1, name: 1 } })
+      .toArray();
+    for (const doc of ohneNormalisierung) {
+      await this.benutzerCol.updateOne(
+        { id: doc.id },
+        { $set: { nameNormalisiert: doc.name.trim().toLowerCase() } },
+      );
+    }
   }
 
   /** Liefert die zugrunde liegende Db-Instanz (z. B. für Integrations-Tests). */
@@ -136,7 +145,7 @@ export class MongoPflegeStore implements PflegeStore {
   async findeBenutzerOeffentlichNachId(id: string): Promise<BenutzerOeffentlich | null> {
     const doc = await this.benutzerCol.findOne(
       { id },
-      { projection: { _id: 0, passwortHash: 0 } },
+      { projection: { _id: 0, passwortHash: 0, nameNormalisiert: 0 } },
     );
     if (!doc) return null;
     return { id: doc.id, name: doc.name, email: doc.email };
@@ -145,7 +154,10 @@ export class MongoPflegeStore implements PflegeStore {
   async findeBenutzerOeffentlichNachIds(ids: string[]): Promise<BenutzerOeffentlich[]> {
     if (ids.length === 0) return [];
     const docs = await this.benutzerCol
-      .find({ id: { $in: ids } }, { projection: { _id: 0, passwortHash: 0 } })
+      .find(
+        { id: { $in: ids } },
+        { projection: { _id: 0, passwortHash: 0, nameNormalisiert: 0 } },
+      )
       .toArray();
     return docs.map((doc) => ({ id: doc.id, name: doc.name, email: doc.email }));
   }
@@ -158,18 +170,19 @@ export class MongoPflegeStore implements PflegeStore {
   }
 
   async findeBenutzerNachName(name: string): Promise<BenutzerDokument[]> {
-    const bereinigt = name.trim();
-    if (!bereinigt) return [];
+    const ziel = name.trim().toLowerCase();
+    if (!ziel) return [];
     return this.benutzerCol
-      .find(
-        { name: { $regex: `^${escapeRegex(bereinigt)}$`, $options: 'i' } },
-        { projection: { _id: 0 } },
-      )
+      .find({ nameNormalisiert: ziel }, { projection: { _id: 0 } })
+      .limit(2)
       .toArray();
   }
 
   async erstelleBenutzer(benutzer: BenutzerDokument): Promise<void> {
-    await this.benutzerCol.insertOne({ ...benutzer });
+    await this.benutzerCol.insertOne({
+      ...benutzer,
+      nameNormalisiert: benutzer.name.trim().toLowerCase(),
+    });
   }
 
   async erstelleSitzung(sitzung: SitzungDokument): Promise<void> {
@@ -212,25 +225,18 @@ export class MongoPflegeStore implements PflegeStore {
     normalisierterCode: string,
   ): Promise<PflegeListeDokument | null> {
     const ziel = normalisiereCodeEingabe(normalisierterCode);
-    const direkt = await this.listenCol.findOne(
-      { 'zugangscodes.code': ziel },
-      { projection: { _id: 0 } },
-    );
-    if (direkt) return direkt;
-
-    // Fallback für eventuell abweichend formatierte Codes
-    const kandidaten = await this.listenCol
-      .find({ 'zugangscodes.0': { $exists: true } }, { projection: { _id: 0 } })
-      .toArray();
-    return (
-      kandidaten.find((liste) =>
-        liste.zugangscodes.some((c) => normalisiereCodeEingabe(c.code) === ziel),
-      ) ?? null
-    );
+    if (!ziel) return null;
+    return this.listenCol.findOne({ 'zugangscodes.code': ziel }, { projection: { _id: 0 } });
   }
 
   async erstelleListe(liste: PflegeListeDokument): Promise<void> {
-    await this.listenCol.insertOne({ ...liste });
+    await this.listenCol.insertOne({
+      ...liste,
+      zugangscodes: liste.zugangscodes.map((c) => ({
+        ...c,
+        code: normalisiereCodeEingabe(c.code),
+      })),
+    });
   }
 
   async aktualisiereListeFelder(
@@ -393,6 +399,36 @@ export class MongoPflegeStore implements PflegeStore {
     return existiert ? 'konflikt' : 'nicht_gefunden';
   }
 
+  async aktualisiereEintragErledigt(
+    listeId: string,
+    eintragId: string,
+    aenderungen: EintragErledigtUpdate,
+  ): Promise<PflegeEintrag | null> {
+    const setFelder: Record<string, unknown> = {
+      'eintraege.$.zuletztErledigtAm': aenderungen.zuletztErledigtAm,
+      'eintraege.$.zuletztErledigtVon': aenderungen.zuletztErledigtVon,
+    };
+    if (aenderungen.woechentag !== undefined) {
+      setFelder['eintraege.$.intervall.woechentag'] = aenderungen.woechentag;
+    }
+    const updateOp: UpdateFilter<PflegeListeDokument> = { $set: setFelder };
+    if (aenderungen.abgedecktBis !== null) {
+      setFelder['eintraege.$.abgedecktBis'] = aenderungen.abgedecktBis;
+    } else {
+      updateOp.$unset = { 'eintraege.$.abgedecktBis': '' };
+    }
+
+    const aktualisiert = await this.listenCol.findOneAndUpdate(
+      { id: listeId, 'eintraege.id': eintragId },
+      updateOp,
+      {
+        returnDocument: 'after',
+        projection: { _id: 0, eintraege: { $elemMatch: { id: eintragId } } },
+      },
+    );
+    return aktualisiert?.eintraege[0] ?? null;
+  }
+
   async loescheEintragAusListe(listeId: string, eintragId: string): Promise<PflegeEintrag | null> {
     const vorher = await this.listenCol.findOneAndUpdate(
       { id: listeId, 'eintraege.id': eintragId },
@@ -404,9 +440,13 @@ export class MongoPflegeStore implements PflegeStore {
   }
 
   async fuegeCodeHinzu(listeId: string, code: Zugangscode): Promise<boolean> {
+    const normalisiert: Zugangscode = {
+      ...code,
+      code: normalisiereCodeEingabe(code.code),
+    };
     const res = await this.listenCol.updateOne(
       { id: listeId },
-      { $push: { zugangscodes: { $each: [code], $position: 0 } } },
+      { $push: { zugangscodes: { $each: [normalisiert], $position: 0 } } },
     );
     return res.matchedCount === 1;
   }

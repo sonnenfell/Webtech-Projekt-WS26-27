@@ -5,11 +5,36 @@
 ### 1. Health-Check (200 OK)
 GET {{baseUrl}}/api/health
 
+> {%
+  client.test("Health-Check liefert 200 und status=ok", function () {
+    client.assert(response.status === 200, "Erwarteter Status 200");
+    client.assert(response.body.status === "ok", "status sollte 'ok' sein");
+  });
+%}
+
 ### 1b. Öffentliche Laufzeit-Konfiguration inkl. demoAktiv-Flag (200 OK, Cache-Control: no-store)
 GET {{baseUrl}}/api/config
 
+> {%
+  client.test("Config liefert 200, demoAktiv-Boolean und no-store", function () {
+    client.assert(response.status === 200, "Erwarteter Status 200");
+    client.assert(typeof response.body.demoAktiv === "boolean", "demoAktiv muss Boolean sein");
+    client.assert(
+      (response.headers.valueOf("Cache-Control") || "").includes("no-store"),
+      "Cache-Control muss no-store enthalten"
+    );
+  });
+%}
+
 ### 2. Geschützte Route ohne Sitzung (401 Unauthorized)
 GET {{baseUrl}}/api/listen
+
+> {%
+  client.test("Unauthentifizierter Abruf liefert 401", function () {
+    client.assert(response.status === 401, "Erwarteter Status 401");
+    client.assert(Boolean(response.body.error), "Fehlermeldung erwartet");
+  });
+%}
 
 ### 3. Registrierung eines neuen Benutzers (201 Created, Location: /api/auth/me)
 # @name registerUser
@@ -22,6 +47,17 @@ Content-Type: application/json
   "passwort": "SicherPassword1!"
 }
 
+> {%
+  client.test("Registrierung liefert 201 und Location /api/auth/me", function () {
+    client.assert(response.status === 201, "Erwarteter Status 201");
+    client.assert(response.body.benutzer.email === "clara@beispiel.de", "E-Mail stimmt überein");
+    client.assert(
+      response.headers.valueOf("Location") === "/api/auth/me",
+      "Location-Header erwartet"
+    );
+  });
+%}
+
 ### 4. Doppelte Registrierung mit gleicher E-Mail (409 Conflict)
 POST {{baseUrl}}/api/auth/register
 Content-Type: application/json
@@ -31,6 +67,13 @@ Content-Type: application/json
   "email": "clara@beispiel.de",
   "passwort": "SicherPassword1!"
 }
+
+> {%
+  client.test("Doppelte E-Mail liefert 409", function () {
+    client.assert(response.status === 409, "Erwarteter Status 409");
+    client.assert(Boolean(response.body.error), "Fehlermeldung erwartet");
+  });
+%}
 
 ### 5. Ungültige Registrierung (400 Bad Request)
 POST {{baseUrl}}/api/auth/register
@@ -42,7 +85,15 @@ Content-Type: application/json
   "passwort": "123"
 }
 
+> {%
+  client.test("Ungültige Registrierung liefert 400", function () {
+    client.assert(response.status === 400, "Erwarteter Status 400");
+    client.assert(Boolean(response.body.error), "Fehlermeldung erwartet");
+  });
+%}
+
 ### 6. Login mit falschem Passwort (401 Unauthorized)
+# Hinweis: Auch mehrfach vergebene Benutzernamen liefern ohne Vorab-409 einheitlich 401.
 POST {{baseUrl}}/api/auth/login
 Content-Type: application/json
 
@@ -50,6 +101,13 @@ Content-Type: application/json
   "kennung": "max@wg-koblenz.de",
   "passwort": "Falsch!"
 }
+
+> {%
+  client.test("Falsches Passwort liefert 401", function () {
+    client.assert(response.status === 401, "Erwarteter Status 401");
+    client.assert(response.body.error === "Ungültige Anmeldedaten.", "Einheitliche Fehlermeldung");
+  });
+%}
 
 ### 7. Login als Demo-Admin Max (200 OK, setzt HttpOnly-Cookie)
 # @name loginMax
@@ -61,11 +119,45 @@ Content-Type: application/json
   "passwort": "Pflege123!"
 }
 
+> {%
+  client.test("Login als Max liefert 200 und no-store", function () {
+    client.assert(response.status === 200, "Erwarteter Status 200");
+    client.assert(response.body.benutzer.id === "user-max", "Benutzer-ID ist user-max");
+    client.assert(
+      (response.headers.valueOf("Cache-Control") || "").includes("no-store"),
+      "Cache-Control muss no-store enthalten"
+    );
+  });
+%}
+
 ### 8. Aktuellen Benutzer abfragen (200 OK, Cache-Control: no-store)
 GET {{baseUrl}}/api/auth/me
 
+> {%
+  client.test("GET /api/auth/me liefert 200 und Max", function () {
+    client.assert(response.status === 200, "Erwarteter Status 200");
+    client.assert(response.body.benutzer.email === "max@wg-koblenz.de", "E-Mail von Max");
+    client.assert(
+      (response.headers.valueOf("Cache-Control") || "").includes("no-store"),
+      "Cache-Control muss no-store enthalten"
+    );
+  });
+%}
+
 ### 9. Alle eigenen Listen abrufen (200 OK, Cache-Control: no-store)
 GET {{baseUrl}}/api/listen
+
+> {%
+  client.test("GET /api/listen liefert 200 und Listen-Array", function () {
+    client.assert(response.status === 200, "Erwarteter Status 200");
+    client.assert(Array.isArray(response.body), "Antwort muss ein Array sein");
+    client.assert(response.body.length >= 1, "Mindestens eine Liste erwartet");
+    client.assert(
+      (response.headers.valueOf("Cache-Control") || "").includes("no-store"),
+      "Cache-Control muss no-store enthalten"
+    );
+  });
+%}
 
 ### 10. Neue Liste erstellen (201 Created, mit Location-Header)
 # @name neueListe
@@ -81,8 +173,30 @@ Content-Type: application/json
   }
 }
 
+> {%
+  client.test("Liste erstellen liefert 201 und Location", function () {
+    client.assert(response.status === 201, "Erwarteter Status 201");
+    client.assert(response.body.name === "Wintergarten", "Listenname stimmt");
+    client.assert(
+      Boolean(response.headers.valueOf("Location")),
+      "Location-Header muss gesetzt sein"
+    );
+  });
+%}
+
 ### 11. Neu erstellte Liste über Location-URI abrufen (200 OK, Cache-Control: no-store)
 GET {{baseUrl}}/api/listen/{{neueListe.response.body.id}}
+
+> {%
+  client.test("Neue Liste abrufen liefert 200", function () {
+    client.assert(response.status === 200, "Erwarteter Status 200");
+    client.assert(response.body.name === "Wintergarten", "Listenname stimmt");
+    client.assert(
+      (response.headers.valueOf("Cache-Control") || "").includes("no-store"),
+      "Cache-Control muss no-store enthalten"
+    );
+  });
+%}
 
 ### 12. Liste aktualisieren als Admin (200 OK)
 PATCH {{baseUrl}}/api/listen/{{listeId}}
@@ -96,11 +210,25 @@ Content-Type: application/json
   }
 }
 
+> {%
+  client.test("PATCH Liste liefert 200 und neuen Namen", function () {
+    client.assert(response.status === 200, "Erwarteter Status 200");
+    client.assert(response.body.name === "WG-Haushalt Koblenz", "Aktualisierter Name erwartet");
+  });
+%}
+
 ### 13. Binären Bild-Upload testen (415 Unsupported Media Type bei SVG)
 POST {{baseUrl}}/api/listen/{{listeId}}/bilder
 Content-Type: image/svg+xml
 
 <svg xmlns="http://www.w3.org/2000/svg"></svg>
+
+> {%
+  client.test("SVG-Upload wird mit 415 abgelehnt", function () {
+    client.assert(response.status === 415, "Erwarteter Status 415");
+    client.assert(Boolean(response.body.error), "Fehlermeldung erwartet");
+  });
+%}
 
 ### 14. Binären Bild-Upload anlegen (201 Created, Location: /api/bilder/...)
 # @name uploadBild
@@ -109,8 +237,36 @@ Content-Type: image/png
 
 < ./dummy-bild.png
 
+> {%
+  client.test("PNG-Upload liefert 201 und Bild-URL", function () {
+    client.assert(response.status === 201, "Erwarteter Status 201");
+    client.assert(
+      String(response.body.url).startsWith("/api/bilder/bild-"),
+      "Bild-URL muss mit /api/bilder/bild- beginnen"
+    );
+    client.assert(
+      response.headers.valueOf("Location") === response.body.url,
+      "Location-Header muss der Bild-URL entsprechen"
+    );
+  });
+%}
+
 ### 15. Ausgelagertes Standortfoto privat abrufen (200 OK, Cache-Control: no-store)
 GET {{baseUrl}}{{uploadBild.response.body.url}}
+
+> {%
+  client.test("Foto-Abruf liefert 200, image/png und no-store", function () {
+    client.assert(response.status === 200, "Erwarteter Status 200");
+    client.assert(
+      (response.headers.valueOf("Content-Type") || "").includes("image/png"),
+      "Content-Type muss image/png sein"
+    );
+    client.assert(
+      (response.headers.valueOf("Cache-Control") || "").includes("no-store"),
+      "Cache-Control muss no-store enthalten"
+    );
+  });
+%}
 
 ### 16. Neuen Pflegeeintrag anlegen (201 Created)
 # @name neuerEintrag
@@ -130,11 +286,36 @@ Content-Type: application/json
   }
 }
 
+> {%
+  client.test("Neuen Eintrag anlegen liefert 201 und Location", function () {
+    client.assert(response.status === 201, "Erwarteter Status 201");
+    client.assert(response.body.name === "Kaktus Kurt", "Name stimmt");
+    client.assert(
+      Boolean(response.headers.valueOf("Location")),
+      "Location-Header muss gesetzt sein"
+    );
+  });
+%}
+
 ### 17. Einzelnen Pflegeeintrag abrufen (200 OK)
 GET {{baseUrl}}/api/listen/{{listeId}}/eintraege/{{eintragId}}
 
+> {%
+  client.test("Einzelabruf liefert 200 und korrekte ID", function () {
+    client.assert(response.status === 200, "Erwarteter Status 200");
+    client.assert(response.body.id === "eintrag-katze", "Eintrags-ID stimmt");
+  });
+%}
+
 ### 18. Unbekannten Pflegeeintrag abrufen (404 Not Found)
 GET {{baseUrl}}/api/listen/{{listeId}}/eintraege/eintrag-gibts-nicht
+
+> {%
+  client.test("Unbekannter Eintrag liefert 404", function () {
+    client.assert(response.status === 404, "Erwarteter Status 404");
+    client.assert(Boolean(response.body.error), "Fehlermeldung erwartet");
+  });
+%}
 
 ### 19. Pflegeeintrag vollständig ersetzen / Status korrigieren (PUT, 200 OK)
 PUT {{baseUrl}}/api/listen/{{listeId}}/eintraege/{{eintragId}}
@@ -157,18 +338,58 @@ Content-Type: application/json
   "abgedecktBis": null
 }
 
-### 20. Pflegeeintrag als erledigt markieren (200 OK)
+> {%
+  client.test("PUT Eintrag liefert 200", function () {
+    client.assert(response.status === 200, "Erwarteter Status 200");
+    client.assert(response.body.id === "eintrag-katze", "Eintrags-ID stimmt");
+    client.assert(response.body.abgedecktBis === undefined, "abgedecktBis wurde entfernt");
+  });
+%}
+
+### 20. Pflegeeintrag per gezieltem $set als erledigt markieren (200 OK)
 POST {{baseUrl}}/api/listen/{{listeId}}/eintraege/{{eintragId}}/erledigt
+
+> {%
+  client.test("Erledigt-Markierung liefert 200 und aktualisierten Benutzer", function () {
+    client.assert(response.status === 200, "Erwarteter Status 200");
+    client.assert(response.body.zuletztErledigtVon === "Max", "zuletztErledigtVon ist Max");
+    client.assert(Boolean(response.body.zuletztErledigtAm), "Zeitstempel wurde gesetzt");
+  });
+%}
 
 ### 21. Zugangscode erstellen als Admin (201 Created, mit Location-Header)
 # @name neuerCode
 POST {{baseUrl}}/api/listen/{{listeId}}/codes
 
+> {%
+  client.test("Code erstellen liefert 201 und Location", function () {
+    client.assert(response.status === 201, "Erwarteter Status 201");
+    client.assert(Boolean(response.body.code), "Code-Text vorhanden");
+    client.assert(
+      Boolean(response.headers.valueOf("Location")),
+      "Location-Header muss gesetzt sein"
+    );
+  });
+%}
+
 ### 22. Neu erstellten Zugangscode über Location-URI abrufen als Admin (200 OK)
 GET {{baseUrl}}/api/listen/{{listeId}}/codes/{{neuerCode.response.body.id}}
 
+> {%
+  client.test("Zugangscode-Abruf liefert 200", function () {
+    client.assert(response.status === 200, "Erwarteter Status 200");
+    client.assert(Boolean(response.body.code), "Code-Wert vorhanden");
+  });
+%}
+
 ### 23. Zugangscode entfernen als Admin (204 No Content)
 DELETE {{baseUrl}}/api/listen/{{listeId}}/codes/{{neuerCode.response.body.id}}
+
+> {%
+  client.test("Zugangscode löschen liefert 204", function () {
+    client.assert(response.status === 204, "Erwarteter Status 204");
+  });
+%}
 
 ### 24. Liste über gültigen Zugangscode beitreten (200 OK)
 POST {{baseUrl}}/api/listen/beitreten
@@ -178,6 +399,13 @@ Content-Type: application/json
   "code": "WEBER-24"
 }
 
+> {%
+  client.test("Beitritt per gültigem Code liefert 200", function () {
+    client.assert(response.status === 200, "Erwarteter Status 200");
+    client.assert(response.body.id === "liste-weber", "Beigetretene Liste ist liste-weber");
+  });
+%}
+
 ### 25. Erneuter Beitritt zur selben Liste (409 Conflict)
 POST {{baseUrl}}/api/listen/beitreten
 Content-Type: application/json
@@ -185,6 +413,13 @@ Content-Type: application/json
 {
   "code": "WEBER-24"
 }
+
+> {%
+  client.test("Erneuter Beitritt liefert 409", function () {
+    client.assert(response.status === 409, "Erwarteter Status 409");
+    client.assert(Boolean(response.body.error), "Fehlermeldung erwartet");
+  });
+%}
 
 ### 26. Beitritt mit unbekanntem Zugangscode (404 Not Found)
 POST {{baseUrl}}/api/listen/beitreten
@@ -194,6 +429,13 @@ Content-Type: application/json
   "code": "XXXX-9999"
 }
 
+> {%
+  client.test("Unbekannter Code liefert 404", function () {
+    client.assert(response.status === 404, "Erwarteter Status 404");
+    client.assert(Boolean(response.body.error), "Fehlermeldung erwartet");
+  });
+%}
+
 ### 27. Mitgliedsrolle auf Admin übertragen (200 OK)
 PATCH {{baseUrl}}/api/listen/{{listeId}}/mitglieder/user-lisa
 Content-Type: application/json
@@ -201,6 +443,16 @@ Content-Type: application/json
 {
   "rolle": "admin"
 }
+
+> {%
+  client.test("Rollenwechsel auf admin liefert 200", function () {
+    client.assert(response.status === 200, "Erwarteter Status 200");
+    const lisa = response.body.mitglieder.find(function (m) {
+      return m.userId === "user-lisa";
+    });
+    client.assert(Boolean(lisa) && lisa.rolle === "admin", "Lisa sollte Admin sein");
+  });
+%}
 
 ### 28. Mitgliedsrolle wieder zurückstufen (200 OK)
 PATCH {{baseUrl}}/api/listen/{{listeId}}/mitglieder/user-lisa
@@ -210,16 +462,45 @@ Content-Type: application/json
   "rolle": "mitglied"
 }
 
+> {%
+  client.test("Rollenwechsel auf mitglied liefert 200", function () {
+    client.assert(response.status === 200, "Erwarteter Status 200");
+    const lisa = response.body.mitglieder.find(function (m) {
+      return m.userId === "user-lisa";
+    });
+    client.assert(Boolean(lisa) && lisa.rolle === "mitglied", "Lisa sollte Mitglied sein");
+  });
+%}
+
 ### 29. Pflegeeintrag löschen (204 No Content)
 DELETE {{baseUrl}}/api/listen/{{listeId}}/eintraege/{{neuerEintrag.response.body.id}}
+
+> {%
+  client.test("Pflegeeintrag löschen liefert 204", function () {
+    client.assert(response.status === 204, "Erwarteter Status 204");
+  });
+%}
 
 ### 30. Eigene angelegte Liste vollständig löschen als Admin (204 No Content)
 DELETE {{baseUrl}}/api/listen/{{neueListe.response.body.id}}
 
+> {%
+  client.test("Liste löschen liefert 204", function () {
+    client.assert(response.status === 204, "Erwarteter Status 204");
+  });
+%}
+
 ### 31. Einzigen Admin entfernen ist geschützt (400 Bad Request)
 DELETE {{baseUrl}}/api/listen/{{listeId}}/mitglieder/user-max
 
-### 32. Login als Mitglied Lisa (200 OK)
+> {%
+  client.test("Letzten Admin entfernen liefert 400", function () {
+    client.assert(response.status === 400, "Erwarteter Status 400");
+    client.assert(Boolean(response.body.error), "Fehlermeldung erwartet");
+  });
+%}
+
+### 32. Login als Mitglied Lisa per eindeutigem Namen (200 OK)
 POST {{baseUrl}}/api/auth/login
 Content-Type: application/json
 
@@ -227,6 +508,13 @@ Content-Type: application/json
   "kennung": "Lisa",
   "passwort": "Pflege123!"
 }
+
+> {%
+  client.test("Login als Lisa liefert 200", function () {
+    client.assert(response.status === 200, "Erwarteter Status 200");
+    client.assert(response.body.benutzer.id === "user-lisa", "Benutzer-ID ist user-lisa");
+  });
+%}
 
 ### 33. Listen-PATCH als Nicht-Admin Lisa (403 Forbidden)
 PATCH {{baseUrl}}/api/listen/{{listeId}}
@@ -236,14 +524,44 @@ Content-Type: application/json
   "name": "Nicht erlaubt"
 }
 
+> {%
+  client.test("PATCH durch Nicht-Admin liefert 403", function () {
+    client.assert(response.status === 403, "Erwarteter Status 403");
+  });
+%}
+
 ### 34. Liste löschen als Nicht-Admin Lisa (403 Forbidden)
 DELETE {{baseUrl}}/api/listen/{{listeId}}
+
+> {%
+  client.test("DELETE Liste durch Nicht-Admin liefert 403", function () {
+    client.assert(response.status === 403, "Erwarteter Status 403");
+  });
+%}
 
 ### 35. Zugangscode erstellen als Nicht-Admin Lisa (403 Forbidden)
 POST {{baseUrl}}/api/listen/{{listeId}}/codes
 
+> {%
+  client.test("Code erstellen durch Nicht-Admin liefert 403", function () {
+    client.assert(response.status === 403, "Erwarteter Status 403");
+  });
+%}
+
 ### 36. Fremdes Mitglied entfernen als Nicht-Admin Lisa (403 Forbidden)
 DELETE {{baseUrl}}/api/listen/{{listeId}}/mitglieder/user-max
 
+> {%
+  client.test("Fremdes Mitglied entfernen liefert 403", function () {
+    client.assert(response.status === 403, "Erwarteter Status 403");
+  });
+%}
+
 ### 37. Abmelden (204 No Content)
 POST {{baseUrl}}/api/auth/logout
+
+> {%
+  client.test("Logout liefert 204", function () {
+    client.assert(response.status === 204, "Erwarteter Status 204");
+  });
+%}

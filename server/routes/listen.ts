@@ -586,16 +586,16 @@ export function erstelleListenRouter(
         return;
       }
 
-      const aktualisiert = markiereEintragErledigt(bisher, benutzer.name, new Date());
-      const ersetzt = await store.ersetzeEintrag(liste.id, aktualisiert, bisher.foto ?? null);
-      if (ersetzt === 'konflikt') {
-        res.status(409).json({
-          error:
-            'Das Foto dieses Pflegeeintrags wurde parallel geändert. Bitte lade die Liste neu und versuche es erneut.',
-        });
-        return;
-      }
-      if (ersetzt !== 'ok') {
+      const berechnet = markiereEintragErledigt(bisher, benutzer.name, new Date());
+      const aktualisiert = await store.aktualisiereEintragErledigt(liste.id, bisher.id, {
+        zuletztErledigtAm: berechnet.zuletztErledigtAm,
+        zuletztErledigtVon: berechnet.zuletztErledigtVon,
+        abgedecktBis: berechnet.abgedecktBis ?? null,
+        ...(bisher.intervall.typ === 'woechentlich'
+          ? { woechentag: berechnet.intervall.woechentag }
+          : {}),
+      });
+      if (!aktualisiert) {
         res.status(404).json({ error: 'Pflegeeintrag wurde nicht gefunden.' });
         return;
       }

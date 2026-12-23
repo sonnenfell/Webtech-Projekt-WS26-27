@@ -50,6 +50,10 @@ export function PflegeDetail({
       ? 'kategorie-badge kategorie-badge--haustier'
       : 'kategorie-badge kategorie-badge--pflanze';
   const fotoSrc = loeseFotoUrlAuf(eintrag.foto);
+  const zuletztDateTime = Number.isNaN(Date.parse(eintrag.zuletztErledigtAm))
+    ? undefined
+    : eintrag.zuletztErledigtAm;
+  const naechsterDateTime = status.naechsterTermin.toISOString();
 
   return (
     <article className={styles.seite}>
@@ -99,13 +103,17 @@ export function PflegeDetail({
           <div className={styles.eintrag}>
             <dt>Zuletzt versorgt am / von</dt>
             <dd className={statusKlasse}>
-              {formatiereVergangen(eintrag.zuletztErledigtAm, jetzt)} (von{' '}
-              {eintrag.zuletztErledigtVon})
+              <time dateTime={zuletztDateTime}>
+                {formatiereVergangen(eintrag.zuletztErledigtAm, jetzt)}
+              </time>{' '}
+              (von {eintrag.zuletztErledigtVon})
             </dd>
           </div>
           <div className={styles.eintrag}>
             <dt>Nächster Termin</dt>
-            <dd className={statusKlasse}>{formatiereNaechstenTermin(status, jetzt)}</dd>
+            <dd className={statusKlasse}>
+              <time dateTime={naechsterDateTime}>{formatiereNaechstenTermin(status, jetzt)}</time>
+            </dd>
           </div>
         </dl>
       </div>

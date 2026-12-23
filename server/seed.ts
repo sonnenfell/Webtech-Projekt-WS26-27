@@ -46,6 +46,7 @@ export async function erzeugeBeispielBenutzer(jetzt: Date = new Date()): Promise
     DEMO_BENUTZER_VORLAGEN.map(async (vorlage) => ({
       id: vorlage.id,
       name: vorlage.name,
+      nameNormalisiert: vorlage.name.trim().toLowerCase(),
       email: vorlage.email,
       passwortHash: await hashPasswort(DEMO_PASSWORT),
       erstelltAm,

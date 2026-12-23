@@ -38,6 +38,13 @@ export type MitgliedEntfernenErgebnis =
 
 export type EintragErsetzenErgebnis = 'ok' | 'nicht_gefunden' | 'konflikt';
 
+export interface EintragErledigtUpdate {
+  zuletztErledigtAm: string;
+  zuletztErledigtVon: string;
+  abgedecktBis: string | null;
+  woechentag?: number;
+}
+
 export type BildErstellenErgebnis = 'ok' | 'limit_gesamt' | 'limit_unverknuepft';
 
 export interface BildBestand {
@@ -84,6 +91,11 @@ export interface PflegeStore {
     eintrag: PflegeEintrag,
     erwartetesFoto?: string | null,
   ): Promise<EintragErsetzenErgebnis>;
+  aktualisiereEintragErledigt(
+    listeId: string,
+    eintragId: string,
+    aenderungen: EintragErledigtUpdate,
+  ): Promise<PflegeEintrag | null>;
   loescheEintragAusListe(listeId: string, eintragId: string): Promise<PflegeEintrag | null>;
 
   fuegeCodeHinzu(listeId: string, code: Zugangscode): Promise<boolean>;

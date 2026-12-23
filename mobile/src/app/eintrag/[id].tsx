@@ -20,12 +20,15 @@ import {
   formatiereVergangen,
 } from '../../domain/intervall';
 import type { PflegeEintrag } from '../../domain/types';
-import { abstand, farben, radien } from '../../theme';
+import { abstand, radien, useFarben, useThemenStyles } from '../../theme';
+import type { FarbPalette } from '../../theme';
 import { loeseBildQuelle } from '../../utils/bilder';
 import { zurueckOderStartseite } from '../../utils/navigation';
 
 export default function EintragDetailScreen() {
   const router = useRouter();
+  const farben = useFarben();
+  const styles = useThemenStyles(erstelleStyles);
   const params = useLocalSearchParams<{ id?: string; listeId?: string }>();
   const eintragId = typeof params.id === 'string' ? params.id : '';
   const paramListeId = typeof params.listeId === 'string' ? params.listeId : undefined;
@@ -322,7 +325,8 @@ export default function EintragDetailScreen() {
   );
 }
 
-const styles = StyleSheet.create({
+const erstelleStyles = (farben: FarbPalette) =>
+  StyleSheet.create({
   scroll: {
     flex: 1,
     backgroundColor: farben.bgSeite,

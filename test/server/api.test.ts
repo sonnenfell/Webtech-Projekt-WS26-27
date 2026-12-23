@@ -269,9 +269,25 @@ describe('PflegeRunde Web-API (In-Memory)', () => {
       const zuGross = await fetch(`${baseUrl}/api/auth/login`, {
         method: 'POST',
         headers: { 'Content-Type': 'application/json' },
-        body: JSON.stringify({ kennung: 'a'.repeat(2_200_000), passwort: 'x' }),
+        body: JSON.stringify({ kennung: 'a'.repeat(80_000), passwort: 'x' }),
       });
       expect(zuGross.status).toBe(413);
+
+      // Binäre Bild-Uploads nutzen weiterhin express.raw (MAX_BILD_BYTES) und sind nicht vom 64-KB-JSON-Limit betroffen
+      const maxCookie = await anmeldenAls('max@wg-koblenz.de');
+      const pngSignatur = Buffer.from([
+        0x89, 0x50, 0x4e, 0x47, 0x0d, 0x0a, 0x1a, 0x0a, 0x00, 0x00, 0x00, 0x0d, 0x49, 0x48, 0x44,
+        0x52,
+      ]);
+      const grossesPng = Buffer.concat([pngSignatur, Buffer.alloc(80_000)]);
+      const bildUpload = await fetch(`${baseUrl}/api/listen/liste-wg-haushalt/bilder`, {
+        method: 'POST',
+        headers: { 'Content-Type': 'image/png', Cookie: maxCookie },
+        body: grossesPng,
+      });
+      expect(bildUpload.status).toBe(201);
+      const { id: bildId } = (await bildUpload.json()) as { id: string };
+      await store.loescheBild(bildId);
     });
 
     it('nutzt CORS_ORIGIN-Fallback auch wenn FRONTEND_ORIGIN fehlt oder leer ist', async () => {
@@ -586,7 +602,7 @@ describe('PflegeRunde Web-API (In-Memory)', () => {
       expect(meNachLogout.status).toBe(401);
     });
 
-    it('erkennt mehrdeutige Benutzernamen beim Login (409) und erlaubt weiterhin E-Mail-Login', async () => {
+    it('verhindert 409-Vorab-Enumeration bei mehrdeutigen Benutzernamen und erlaubt normalisierten Namens- sowie E-Mail-Login', async () => {
       const zweiterMax = await fetch(`${baseUrl}/api/auth/register`, {
         method: 'POST',
         headers: { 'Content-Type': 'application/json' },
@@ -598,12 +614,26 @@ describe('PflegeRunde Web-API (In-Memory)', () => {
       });
       expect(zweiterMax.status).toBe(201);
 
-      const mehrdeutig = await fetch(`${baseUrl}/api/auth/login`, {
+      const mehrdeutigFalsch = await fetch(`${baseUrl}/api/auth/login`, {
         method: 'POST',
         headers: { 'Content-Type': 'application/json' },
-        body: JSON.stringify({ kennung: 'Max', passwort: DEMO_PASSWORT }),
+        body: JSON.stringify({ kennung: 'Max', passwort: 'FalschesPasswort1!' }),
       });
-      expect(mehrdeutig.status).toBe(409);
+      expect(mehrdeutigFalsch.status).toBe(401);
+
+      const mehrdeutigKorrekt = await fetch(`${baseUrl}/api/auth/login`, {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({ kennung: 'max', passwort: DEMO_PASSWORT }),
+      });
+      expect(mehrdeutigKorrekt.status).toBe(401);
+
+      const eindeutigerNameNormalisiert = await fetch(`${baseUrl}/api/auth/login`, {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({ kennung: 'lIsA', passwort: DEMO_PASSWORT }),
+      });
+      expect(eindeutigerNameNormalisiert.status).toBe(200);
 
       const perEmail = await fetch(`${baseUrl}/api/auth/login`, {
         method: 'POST',
@@ -1199,6 +1229,26 @@ describe('PflegeRunde Web-API (In-Memory)', () => {
       expect(ersetzt.foto).toBeUndefined();
       expect(ersetzt.abgedecktBis).toBeUndefined();
       expect(ersetzt.zuletztErledigtVon).toBe('Max');
+
+      // Gezieltes /erledigt-Update überschreibt keine parallel geänderten Standort-/Foto-Felder
+      const vorherigerEintrag = (await store.findeListeDokumentNachId('liste-wg-haushalt'))!
+        .eintraege.find((e) => e.id === 'eintrag-monstera')!;
+      const aktualisiertErledigt = await store.aktualisiereEintragErledigt(
+        'liste-wg-haushalt',
+        'eintrag-monstera',
+        {
+          zuletztErledigtAm: '2026-12-23T10:00:00.000Z',
+          zuletztErledigtVon: 'Lisa',
+          abgedecktBis: null,
+          woechentag: 2,
+        },
+      );
+      expect(aktualisiertErledigt?.name).toBe(vorherigerEintrag.name);
+      expect(aktualisiertErledigt?.standort).toBe(vorherigerEintrag.standort);
+      expect(aktualisiertErledigt?.foto).toBe(vorherigerEintrag.foto);
+      expect(aktualisiertErledigt?.zuletztErledigtVon).toBe('Lisa');
+      expect(aktualisiertErledigt?.intervall.woechentag).toBe(2);
+      expect(aktualisiertErledigt?.abgedecktBis).toBeUndefined();
 
       // Nach dem Löschen (204) liefert ein weiterer GET-Abruf 404
       const delRes = await fetch(

@@ -11,11 +11,14 @@ import {
   View,
 } from 'react-native';
 import { usePflege } from '../context/PflegeContext';
-import { abstand, farben, radien } from '../theme';
+import { abstand, radien, useFarben, useThemenStyles } from '../theme';
+import type { FarbPalette } from '../theme';
 import { zurueckOderStartseite } from '../utils/navigation';
 
 export default function ListeNeuScreen() {
   const router = useRouter();
+  const farben = useFarben();
+  const styles = useThemenStyles(erstelleStyles);
   const { benutzer, laedt, speichert, neueListeErstellen } = usePflege();
 
   const [name, setName] = useState('');
@@ -135,7 +138,8 @@ export default function ListeNeuScreen() {
   );
 }
 
-const styles = StyleSheet.create({
+const erstelleStyles = (farben: FarbPalette) =>
+  StyleSheet.create({
   scroll: {
     flex: 1,
     backgroundColor: farben.bgSeite,

@@ -12,7 +12,8 @@ import {
   View,
 } from 'react-native';
 import { usePflege } from '../context/PflegeContext';
-import { abstand, farben, radien } from '../theme';
+import { abstand, radien, useFarben, useThemenStyles } from '../theme';
+import type { FarbPalette } from '../theme';
 
 const DEMO_KONTEN = [
   { name: 'Max', email: 'max@wg-koblenz.de', hinweis: '2 Listen · Admin' },
@@ -25,6 +26,8 @@ const DEMO_PASSWORT = 'Pflege123!';
 
 export default function AnmeldenScreen() {
   const router = useRouter();
+  const farben = useFarben();
+  const styles = useThemenStyles(erstelleStyles);
   const { benutzer, demoAktiv, laedt, benutzerAnmelden, benutzerRegistrieren } = usePflege();
 
   const [modus, setModus] = useState<'anmelden' | 'registrieren'>('anmelden');
@@ -274,7 +277,8 @@ export default function AnmeldenScreen() {
   );
 }
 
-const styles = StyleSheet.create({
+const erstelleStyles = (farben: FarbPalette) =>
+  StyleSheet.create({
   scroll: {
     flex: 1,
     backgroundColor: farben.bgSeite,

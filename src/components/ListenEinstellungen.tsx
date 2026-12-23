@@ -381,7 +381,18 @@ export function ListenEinstellungen({
                       <div className={styles.codeInfo}>
                         <span className={styles.codeWert}>{eintrag.code}</span>
                         <span className={styles.codeGueltigkeit}>
-                          {formatiereRestgueltigkeit(eintrag, liste.codeEinstellungen, jetzt)}{' '}
+                          {liste.codeEinstellungen.begrenztAuf24h &&
+                          Number.isFinite(Date.parse(eintrag.erstelltAm)) ? (
+                            <time
+                              dateTime={new Date(
+                                Date.parse(eintrag.erstelltAm) + 24 * 60 * 60 * 1000,
+                              ).toISOString()}
+                            >
+                              {formatiereRestgueltigkeit(eintrag, liste.codeEinstellungen, jetzt)}
+                            </time>
+                          ) : (
+                            formatiereRestgueltigkeit(eintrag, liste.codeEinstellungen, jetzt)
+                          )}{' '}
                           (erstellt von {eintrag.erstelltVonName})
                         </span>
                       </div>

@@ -66,7 +66,9 @@ describe('PflegeRunde MongoDB-Integrationstest', () => {
 
     expect(benutzerIndizes.some((idx) => idx.key.id === 1 && idx.unique === true)).toBe(true);
     expect(benutzerIndizes.some((idx) => idx.key.email === 1 && idx.unique === true)).toBe(true);
+    expect(benutzerIndizes.some((idx) => idx.key.nameNormalisiert === 1)).toBe(true);
     expect(listenIndizes.some((idx) => idx.key.id === 1 && idx.unique === true)).toBe(true);
+    expect(listenIndizes.some((idx) => idx.key['zugangscodes.code'] === 1)).toBe(true);
     expect(sitzungenIndizes.some((idx) => idx.key.token === 1 && idx.unique === true)).toBe(true);
     expect(
       sitzungenIndizes.some((idx) => idx.key.laeuftAbAm === 1 && idx.expireAfterSeconds === 0),
@@ -616,6 +618,158 @@ describe('PflegeRunde MongoDB-Integrationstest', () => {
       await fetch(`${baseUrl}/api/listen/${liste.id}`, {
         method: 'DELETE',
         headers: { Cookie: cookie },
+      });
+    }
+  });
+
+  it('nutzt Indizes für nameNormalisiert und zugangscodes.code (inkl. Legacy-Backfill) sowie gezieltes $set bei /erledigt', async () => {
+    const db = store.getDb();
+
+    // Legacy-Benutzer ohne nameNormalisiert einfügen und Backfill durch erstelleIndizes() prüfen
+    const legacyId = 'user-legacy-index';
+    await db.collection('benutzer').insertOne({
+      id: legacyId,
+      name: 'Erika Muster',
+      email: 'erika.legacy@beispiel.de',
+      passwortHash: (await store.findeBenutzerNachEmail('max@wg-koblenz.de'))!.passwortHash,
+      erstelltAm: new Date().toISOString(),
+    });
+    await store.erstelleIndizes();
+
+    const legacyDoc = await db.collection('benutzer').findOne({ id: legacyId });
+    expect(legacyDoc?.nameNormalisiert).toBe('erika muster');
+
+    // Case-insensitiver Login über den Index liefert 200; ein zweiter Nutzer mit gleichem Namen liefert 401 (kein 409)
+    const loginLegacy = await fetch(`${baseUrl}/api/auth/login`, {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify({ kennung: 'eRiKa MuStEr', passwort: DEMO_PASSWORT }),
+    });
+    expect(loginLegacy.status).toBe(200);
+
+    const zweiter = await fetch(`${baseUrl}/api/auth/register`, {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify({
+        name: 'Erika Muster',
+        email: 'erika.zwei@beispiel.de',
+        passwort: DEMO_PASSWORT,
+      }),
+    });
+    expect(zweiter.status).toBe(201);
+
+    const mehrdeutigLogin = await fetch(`${baseUrl}/api/auth/login`, {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify({ kennung: 'Erika Muster', passwort: DEMO_PASSWORT }),
+    });
+    expect(mehrdeutigLogin.status).toBe(401);
+
+    // Query-Plan für zugangscodes.code nutzt einen Index-Scan (kein Collection-Scan)
+    const erklaerung = await db
+      .collection('listen')
+      .find({ 'zugangscodes.code': 'WG-4K9M' })
+      .explain('queryPlanner');
+    expect(JSON.stringify(erklaerung)).toContain('IXSCAN');
+
+    // Unnormalisiert direkt in MongoDB eingetragener Code wird ohne Collection-Scan-Fallback nicht gefunden
+    const maxCookie = await anmelden('max@wg-koblenz.de');
+    const rohListeRes = await fetch(`${baseUrl}/api/listen`, {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json', Cookie: maxCookie },
+      body: JSON.stringify({ name: 'Erledigt-Set-Test' }),
+    });
+    expect(rohListeRes.status).toBe(201);
+    const rohListe = (await rohListeRes.json()) as PflegeListeAntwort;
+
+    try {
+      await db.collection<Pick<PflegeListeAntwort, 'id' | 'zugangscodes'>>('listen').updateOne(
+        { id: rohListe.id },
+        {
+          $push: {
+            zugangscodes: {
+              id: 'code-unnorm',
+              code: 'klein-99',
+              erstelltAm: new Date().toISOString(),
+              erstelltVonName: 'Max',
+            },
+          },
+        },
+      );
+      const beitrittUnnorm = await fetch(`${baseUrl}/api/listen/beitreten`, {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json', Cookie: maxCookie },
+        body: JSON.stringify({ code: 'KLEIN-99' }),
+      });
+      expect(beitrittUnnorm.status).toBe(404);
+
+      // Parallele Standort-/Foto-Änderung wird durch gezieltes $set bei /erledigt nicht überschrieben
+      const eintragRes = await fetch(`${baseUrl}/api/listen/${rohListe.id}/eintraege`, {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json', Cookie: maxCookie },
+        body: JSON.stringify({
+          name: 'Farn',
+          kategorie: 'pflanze',
+          standort: 'Alt',
+          aufgabe: 'Sprühen',
+          intervall: { typ: 'taeglich', uhrzeiten: ['09:00'], wochentage: [0, 1, 2, 3, 4, 5, 6], woechentag: 0 },
+        }),
+      });
+      expect(eintragRes.status).toBe(201);
+      const eintrag = (await eintragRes.json()) as PflegeEintrag;
+
+      const proxyStore = new Proxy(store, {
+        get(target, prop, receiver) {
+          if (prop === 'aktualisiereEintragErledigt') {
+            return async (
+              listeId: string,
+              eintragId: string,
+              aenderungen: Parameters<MongoPflegeStore['aktualisiereEintragErledigt']>[2],
+            ) => {
+              await db.collection('listen').updateOne(
+                { id: listeId, 'eintraege.id': eintragId },
+                {
+                  $set: {
+                    'eintraege.$.standort': 'Neu (parallel)',
+                    'eintraege.$.foto': '/images/monstera-fensterbank.webp',
+                  },
+                },
+              );
+              return target.aktualisiereEintragErledigt(listeId, eintragId, aenderungen);
+            };
+          }
+          const wert: unknown = Reflect.get(target, prop, target);
+          return typeof wert === 'function' ? wert.bind(target) : (wert ?? Reflect.get(target, prop, receiver));
+        },
+      });
+      const proxyApp = createApp(proxyStore, { rateLimit: false });
+      let proxyServer!: Server;
+      await new Promise<void>((resolve) => {
+        proxyServer = proxyApp.listen(0, '127.0.0.1', () => resolve());
+      });
+      try {
+        const proxyUrl = `http://127.0.0.1:${(proxyServer.address() as AddressInfo).port}`;
+        const erledigtRes = await fetch(
+          `${proxyUrl}/api/listen/${rohListe.id}/eintraege/${eintrag.id}/erledigt`,
+          { method: 'POST', headers: { Cookie: maxCookie } },
+        );
+        expect(erledigtRes.status).toBe(200);
+        const aktualisiert = (await erledigtRes.json()) as PflegeEintrag;
+        expect(aktualisiert.standort).toBe('Neu (parallel)');
+        expect(aktualisiert.foto).toBe('/images/monstera-fensterbank.webp');
+        expect(aktualisiert.zuletztErledigtVon).toBe('Max');
+      } finally {
+        await new Promise<void>((resolve, reject) => {
+          proxyServer.close((err) => (err ? reject(err) : resolve()));
+        });
+      }
+    } finally {
+      await fetch(`${baseUrl}/api/listen/${rohListe.id}`, {
+        method: 'DELETE',
+        headers: { Cookie: maxCookie },
+      });
+      await db.collection('benutzer').deleteMany({
+        email: { $in: ['erika.legacy@beispiel.de', 'erika.zwei@beispiel.de'] },
       });
     }
   });

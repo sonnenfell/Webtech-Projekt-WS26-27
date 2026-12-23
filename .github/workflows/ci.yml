@@ -89,7 +89,7 @@ jobs:
         if: inputs.e2e_all_browsers == true
         run: npx playwright install --with-deps chromium firefox webkit
 
-      - name: Playwright-E2E-Smoke-Tests ausführen (Chromium)
+      - name: Playwright-E2E-Smoke-Tests ausführen (Chromium Desktop & Mobile)
         if: inputs.e2e_all_browsers != true
         run: npm run test:e2e
 

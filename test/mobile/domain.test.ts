@@ -270,3 +270,64 @@ describe('Mobile Zeitpunkts-, Medien- und Navigations-Helfer', () => {
     expect(replaceZiel).toBe('/');
   });
 });
+
+function relativeLuminanz(hex: string): number {
+  const bereinigt = hex.replace('#', '');
+  const r = Number.parseInt(bereinigt.slice(0, 2), 16) / 255;
+  const g = Number.parseInt(bereinigt.slice(2, 4), 16) / 255;
+  const b = Number.parseInt(bereinigt.slice(4, 6), 16) / 255;
+  const lin = (c: number) => (c <= 0.03928 ? c / 12.92 : ((c + 0.055) / 1.055) ** 2.4);
+  return 0.2126 * lin(r) + 0.7152 * lin(g) + 0.0722 * lin(b);
+}
+
+function kontrastVerhaeltnis(vordergrund: string, hintergrund: string): number {
+  const l1 = relativeLuminanz(vordergrund);
+  const l2 = relativeLuminanz(hintergrund);
+  const hell = Math.max(l1, l2);
+  const dunkel = Math.min(l1, l2);
+  return (hell + 0.05) / (dunkel + 0.05);
+}
+
+describe('Mobile Theme-Paletten (Light & Dark Mode)', () => {
+  it('liefert vollständige, konsistente Paletten und erfüllt WCAG-AA-Kontraste (≥ 4,5:1)', async () => {
+    const { farbenDunkel, farbenHell, gibFarben } = await import(
+      '../../mobile/src/themePalette.ts'
+    );
+
+    expect(gibFarben('light')).toBe(farbenHell);
+    expect(gibFarben(null)).toBe(farbenHell);
+    expect(gibFarben(undefined)).toBe(farbenHell);
+    expect(gibFarben('dark')).toBe(farbenDunkel);
+    expect(Object.keys(farbenDunkel).sort()).toEqual(Object.keys(farbenHell).sort());
+
+    for (const [name, p] of [
+      ['Light', farbenHell],
+      ['Dark', farbenDunkel],
+    ] as const) {
+      const paarungen: Array<[string, string, string]> = [
+        ['textHaupt/bgSeite', p.textHaupt, p.bgSeite],
+        ['textHaupt/bgKarte', p.textHaupt, p.bgKarte],
+        ['textHaupt/bgUeberfaellig', p.textHaupt, p.bgUeberfaellig],
+        ['textSekundaer/bgSeite', p.textSekundaer, p.bgSeite],
+        ['textSekundaer/bgKarte', p.textSekundaer, p.bgKarte],
+        ['textWeiss/bgHeader', p.textWeiss, p.bgHeader],
+        ['textWeiss/primaer', p.textWeiss, p.primaer],
+        ['textWeiss/rotKnopf', p.textWeiss, p.rotKnopf],
+        ['gruenText/bgKarte', p.gruenText, p.bgKarte],
+        ['gruenText/gruenFlaeche', p.gruenText, p.gruenFlaeche],
+        ['gruenText/bgSeite', p.gruenText, p.bgSeite],
+        ['gelbText/bgKarte', p.gelbText, p.bgKarte],
+        ['gelbKnopfIcon/gelbKnopf', p.gelbKnopfIcon, p.gelbKnopf],
+        ['rotText/bgKarte', p.rotText, p.bgKarte],
+        ['rotText/bgUeberfaellig', p.rotText, p.bgUeberfaellig],
+        ['rotText/rotFlaeche', p.rotText, p.rotFlaeche],
+      ];
+      for (const [label, fg, bg] of paarungen) {
+        expect(
+          kontrastVerhaeltnis(fg, bg),
+          `${name} ${label} (${fg} auf ${bg})`,
+        ).toBeGreaterThanOrEqual(4.5);
+      }
+    }
+  });
+});

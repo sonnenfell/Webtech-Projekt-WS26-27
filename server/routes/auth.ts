@@ -112,6 +112,7 @@ export function erstelleAuthRouter(store: PflegeStore, optionen: AuthRouterOptio
       const neuerBenutzer: BenutzerDokument = {
         id: `user-${randomUUID()}`,
         name,
+        nameNormalisiert: name.trim().toLowerCase(),
         email,
         passwortHash,
         erstelltAm: jetzt.toISOString(),
@@ -138,7 +139,7 @@ export function erstelleAuthRouter(store: PflegeStore, optionen: AuthRouterOptio
     }
   });
 
-  // POST /api/auth/login – Anmeldung per E-Mail-Adresse oder eindeutigem Benutzernamen
+  // POST /api/auth/login – Anmeldung per E-Mail-Adresse oder eindeutigem Benutzernamen (ohne 409-Vorab-Enumeration)
   router.post('/login', authLimitMiddleware, async (req, res, next) => {
     try {
       const geprueft = validiereLogin(req.body);
@@ -151,18 +152,11 @@ export function erstelleAuthRouter(store: PflegeStore, optionen: AuthRouterOptio
       let benutzer = await store.findeBenutzerNachEmail(kennung);
       if (!benutzer) {
         const namenTreffer = await store.findeBenutzerNachName(kennung);
-        if (namenTreffer.length > 1) {
-          res.status(409).json({
-            error:
-              'Dieser Benutzername ist mehrfach vergeben. Bitte melde dich mit deiner E-Mail-Adresse an.',
-          });
-          return;
-        }
-        benutzer = namenTreffer[0] ?? null;
+        benutzer = namenTreffer.length === 1 ? namenTreffer[0] : null;
       }
 
       if (!benutzer) {
-        // Gleichmäßige scrypt-Laufzeit verhindert Konto-Enumeration über Antwortzeiten.
+        // Gleichmäßige scrypt-Laufzeit verhindert Konto-Enumeration über Statuscodes oder Antwortzeiten.
         await pruefePasswort(passwort, DUMMY_PASSWORT_HASH);
         res.status(401).json({ error: 'Ungültige Anmeldedaten.' });
         return;

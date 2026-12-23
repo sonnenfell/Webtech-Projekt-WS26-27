@@ -34,10 +34,10 @@ Beim ersten Start des Servers gegen eine leere MongoDB-Datenbank legt das Seed-S
 ## Technologiewahl und Architektur
 
 - **Gemeinsame Fachlogik (`shared/`)**: Typen (`shared/types.ts` inkl. `AppKonfiguration`), Intervall-/Fälligkeitsberechnung (`shared/intervall.ts`) und Zugangscode-Hilfsfunktionen (`shared/codes.ts`) werden ohne Duplizierung von Frontend und Backend genutzt.
-- **Frontend (`src/`)**: React 19, TypeScript (`strict: true`) und Vite, entflochten in API-Client (`src/api/client.ts`), Custom Hooks (`src/hooks/useHashRoute.ts`, `src/hooks/usePflegeDaten.ts`), modulare Komponenten (`src/components/`) mit CSS Modules (`*.module.css`) und semantische Design-Tokens für Light Mode, automatischen **Dark Mode** (`color-scheme: light dark` & `prefers-color-scheme: dark`) sowie **Forced Colors Mode** (`src/index.css`, `src/styles/shared.css`).
-- **Backend (`server/`)**: Node.js 22+ mit Express 5 und nativer TypeScript-Ausführung (`node server/server.ts`, `strict: true`), gezielter Multi-Origin-CORS-Konfiguration (`credentials: true`, ohne Wildcard `*`), aktiver CSRF-`Origin`-Prüfung für schreibende Methoden (`POST`/`PUT`/`PATCH`/`DELETE`), globalen Sicherheitsheadern (`X-Content-Type-Options`, `X-Frame-Options`, `Referrer-Policy`), Dual-Auth (`HttpOnly`-Cookie im Browser, optional `Authorization: Bearer <token>` per `X-Auth-Mode: bearer` für native Mobile-Clients), Dummy-Hash-Verifikation gegen Timing-Seitenkanäle beim Login, konfigurierbarem `trust proxy` (`TRUST_PROXY`, Standard `false`) und `COOKIE_SECURE`, über MongoDB verteiltem Rate-Limiting (`429`), zentraler Auth-Middleware (`anmeldungPruefen`), `Cache-Control: no-store` auf privaten Endpunkten inklusive `/api/bilder/:bildId` sowie `/api/config`, `Location`-Headern bei `201 Created`, serverseitiger Eingabe- und Magic-Byte-Validierung, Upload-Quoten/TTL sowie rollenbasierter Autorisierung (`admin` vs. `mitglied`).
-- **Datenbank (MongoDB)**: Offizieller `mongodb`-Treiber mit atomaren Updates (`$set`, `$unset`, `$push`, `$pull`, `$inc`, `findOneAndUpdate`) und 14 Indizes (inkl. 3 TTL- und 2 Partial-Unique-Slot-Indizes) über die fünf Collections `benutzer`, `listen` (Einträge und Zugangscodes eingebettet, Mitglieder per `userId` referenziert), `sitzungen`, `bilder` (ausgelagerte binäre Standortfotos als BSON `Binary` mit Eintragsbindung und Upload-TTL) und `rate_limits` (replikaübergreifende Rate-Limit-Fenster).
-- **Barrierefreiheit und Qualität**: Semantisches HTML5, WCAG-2.2-AA-Kontraste in Light & Dark Mode, Skip-Link, dauerhafte Live-Region, Fokusfalle in modalen Dialogen (`role="alertdialog"`), vollständige WAI-ARIA-Pfeiltasten-Navigation (`Header`, `ListenKopf`, `Anmeldung`), `scroll-padding-top` für den fixierten Header sowie entkoppelte Unit-, Komponenten-, API-, Validierungs-, Mobile-Domain-Paritäts-, MongoDB- und Playwright-E2E-Tests (`> 75 %` Coverage auch ohne laufende MongoDB). Details siehe [`docs/ABSCHLUSSDOKUMENTATION.md`](docs/ABSCHLUSSDOKUMENTATION.md).
+- **Frontend (`src/`) & PWA**: React 19, TypeScript (`strict: true`) und Vite mit `vite-plugin-pwa` (`manifest.webmanifest`, `192`/`512`/maskable/`apple-touch-icon` PNG-Icons und Workbox-`NetworkFirst`-Caching für App-Shell & öffentliche Assets bei striktem Ausschluss von `/api/*`), entflochten in API-Client (`src/api/client.ts`), Custom Hooks (`src/hooks/useHashRoute.ts`, `src/hooks/usePflegeDaten.ts`), modulare Komponenten (`src/components/`) mit CSS Modules (`*.module.css`) und semantische Design-Tokens für Light Mode, automatischen **Dark Mode** (`color-scheme: light dark` & `prefers-color-scheme: dark`) sowie **Forced Colors Mode** (`src/index.css`, `src/styles/shared.css`).
+- **Backend (`server/`)**: Node.js 22+ mit Express 5 und nativer TypeScript-Ausführung (`node server/server.ts`, `strict: true`), `64 KB`-JSON-Payload-Limit (`express.json`, getrennt von binären Foto-Uploads via `express.raw`), gezielter Multi-Origin-CORS-Konfiguration (`credentials: true`, ohne Wildcard `*`), aktiver CSRF-`Origin`-Prüfung für schreibende Methoden (`POST`/`PUT`/`PATCH`/`DELETE`), globalen Sicherheitsheadern (`X-Content-Type-Options`, `X-Frame-Options`, `Referrer-Policy`), Dual-Auth (`HttpOnly`-Cookie im Browser, optional `Authorization: Bearer <token>` per `X-Auth-Mode: bearer` für native Mobile-Clients), normalisiertem Login-Index (`nameNormalisiert`) ohne `409`-Vorab-Enumeration (`401` + Dummy-`scrypt`-Hash bei 0 oder >1 Namenstreffern), konfigurierbarem `trust proxy` (`TRUST_PROXY`, Standard `false`) und `COOKIE_SECURE`, über MongoDB verteiltem Rate-Limiting (`429`), zentraler Auth-Middleware (`anmeldungPruefen`), `Cache-Control: no-store` auf privaten Endpunkten inklusive `/api/bilder/:bildId` sowie `/api/config`, `Location`-Headern bei `201 Created`, serverseitiger Eingabe- und Magic-Byte-Validierung, Upload-Quoten/TTL sowie rollenbasierter Autorisierung (`admin` vs. `mitglied`).
+- **Datenbank (MongoDB)**: Offizieller `mongodb`-Treiber mit atomaren Updates (u. a. gezieltes `$set`/`$unset` auf `/erledigt` statt Vollersatz, `$push`, `$pull`, `$inc`, `findOneAndUpdate`) und **15 Indizes** (inkl. `nameNormalisiert` mit automatischem Legacy-Backfill, indiziertem Zugangscode-Lookup ohne Collection-Scan-Fallback, 3 TTL- und 2 Partial-Unique-Slot-Indizes) über die fünf Collections `benutzer`, `listen` (Einträge und Zugangscodes eingebettet, Mitglieder per `userId` referenziert), `sitzungen`, `bilder` (ausgelagerte binäre Standortfotos als BSON `Binary` mit Eintragsbindung und Upload-TTL) und `rate_limits` (replikaübergreifende Rate-Limit-Fenster).
+- **Barrierefreiheit und Qualität**: Semantisches HTML5 inkl. `<time dateTime>` für Zeitstempel, WCAG-2.2-AA-Kontraste in Light & Dark Mode (automatisiert per `@axe-core/playwright` mit 0 Verstößen), Skip-Link, dauerhafte Live-Region, Fokusfalle in modalen Dialogen (`role="alertdialog"`), vollständige WAI-ARIA-Pfeiltasten-Navigation (`Header`, `ListenKopf`, `Anmeldung`), `scroll-padding-top` für den fixierten Header sowie entkoppelte Unit-, Komponenten-, API-, Validierungs-, Mobile-Domain-Paritäts-, MongoDB- und Playwright-E2E-Tests (`chromium` Desktop & `Pixel 7` Mobile, `> 75 %` Coverage auch ohne laufende MongoDB). Details siehe [`docs/ABSCHLUSSDOKUMENTATION.md`](docs/ABSCHLUSSDOKUMENTATION.md).
 
 ## Mobile Anwendung (`mobile/` · Aufgabe 5)
 
@@ -51,6 +51,7 @@ Ergänzend zur React-Webanwendung liegt im Unterordner `mobile/` eine eigenstän
   - `einstellungen` (rollenbasierte Verwaltung von Name, Mitgliedern/Rollen, `Switch`-Code-Optionen, `expo-clipboard`-Kopieren & Listenlöschung/Verlassen)
   - `liste-neu` & `liste-beitreten` (neue Liste erstellen bzw. per Zugangscode beitreten)
 - **Dual-Auth (`mobile/src/api.ts`)**: Im Browser (`Platform.OS === 'web'`) werden ausschließlich `HttpOnly`-Cookies (`credentials: 'include'`) verwendet – kein Token gelangt in JavaScript oder `localStorage`. Auf iOS/Android sendet der Client `X-Auth-Mode: bearer`, speichert das Token verschlüsselt über `expo-secure-store` und hängt `Authorization: Bearer <token>` an geschützte API- und Bild-Anfragen an.
+- **Dark Mode (`mobile/src/theme.ts`, `mobile/src/themePalette.ts`)**: `userInterfaceStyle: "automatic"` in `mobile/app.json` steuert Light- und Dark-Mode-Paletten automatisch über `useColorScheme()`, `useFarben()` und `useThemenStyles()` (WCAG-AA-Kontraste ≥ 4,5:1 durch `test/mobile/domain.test.ts` geprüft).
 - **Konfiguration (`EXPO_PUBLIC_API_URL`)**: Lege bei Bedarf `mobile/.env` auf Basis von `mobile/.env.example` an:
   - Browser / Docker-Web-Ansicht: `EXPO_PUBLIC_API_URL=http://localhost:3001`
   - Smartphone mit Expo Go: LAN-IP deines Rechners, z. B. `EXPO_PUBLIC_API_URL=http://192.168.178.20:3001`
@@ -65,7 +66,7 @@ npx expo start          # Expo Go / Dev-Server auf Port 8081
 npx expo start --web
 ```
 
-- **Prüfungen (`mobile/`)**: `npx tsc --noEmit` und `npx expo export --platform web` (zusätzlich im Root via `npx vitest run test/mobile/domain.test.ts` auf 100 % Gleichheit zu `shared/` geprüft).
+- **Prüfungen (`mobile/`)**: `npx tsc --noEmit` und `npx expo export --platform web` (zusätzlich im Root via `npx vitest run test/mobile/domain.test.ts` auf 100 % Gleichheit zu `shared/` und WCAG-AA-Kontraste in Light/Dark Mode geprüft).
 
 ## Betrieb mit Docker & Docker Compose
 
@@ -128,7 +129,7 @@ docker run -d --name mobile --network pflegerunde-netz -p 8082:8081 pflegerunde-
 ### Umgesetzte Optimierungen
 
 - **Schlanke Images & stabiles Caching**: `Dockerfile.frontend` und `mobile/Dockerfile` nutzen Multi-Stage-Builds (`node:26-alpine` → `nginx:stable-alpine`), sodass Build-Tooling (inkl. Expo-CLI-Build-Abhängigkeiten) nicht im Laufzeit-Image landet. `.dockerignore` schließt `mobile` aus den Root-Images aus. `Dockerfile.api` entfernt in einer eigenen Build-Stage Frontend-Pakete (`react`, `react-dom`) vor dem Übertragen der Produktions-Abhängigkeiten, setzt `tzdata` mit `TZ=Europe/Berlin` und läuft als Nicht-Root-User (`USER node`).
-- **nginx (`nginx/frontend.conf`, `mobile/nginx.conf`)**: `try_files` als SPA-Fallback für Deep-Links, `gzip`-Komprimierung (Green-Software-Pattern), Sicherheitsheader (`X-Content-Type-Options`, `X-Frame-Options`, `Referrer-Policy`) auf Server- und `location`-Ebene sowie `Cache-Control: public, max-age=31536000, immutable` auf gehashten Build-Assets bei `no-cache` für `index.html`.
+- **nginx (`nginx/frontend.conf`, `mobile/nginx.conf`)**: `try_files` als SPA-Fallback für Deep-Links, `gzip`-Komprimierung (inkl. `application/manifest+json`), Sicherheitsheader (`X-Content-Type-Options`, `X-Frame-Options`, `Referrer-Policy`) auf Server- und `location`-Ebene, `Cache-Control: public, max-age=31536000, immutable` auf gehashten Build-Assets sowie `no-cache` für `index.html`, `sw.js`, `registerSW.js` und `manifest.webmanifest`.
 - **nginx-Load-Balancer (`nginx/api.conf`)**: Dynamische Docker-DNS-Auflösung (`resolver 127.0.0.11` mit `zone` und `resolve`) für skalierte bzw. neu gestartete API-Replikas ohne Neustart von `nginx` sowie `client_max_body_size 2m` für binäre Standortfoto-Uploads und JSON-Payloads.
 
 ## Lokale Einrichtung und Start
@@ -180,10 +181,11 @@ npm run dev
 - `npm run test:all`: Führt sämtliche Vitest-Projekte (`unit` und `mongo`) aus.
 - `npm run test:coverage`: Führt das Projekt `unit` mit V8-Coverage-Reporting (`coverage/`) ohne MongoDB aus (**> 75 %** über alle Metriken).
 - `npm run test:coverage:all`: Führt `unit` und `mongo` mit V8-Coverage-Reporting aus (wird in CI genutzt).
-- `npm run test:e2e`: Führt die Playwright-E2E-Smoke-Tests standardmäßig mit Chromium aus (inkl. Pfeiltasten-Navigation, Skip-Link, Dark Mode sowie Mobile-/Reflow-Checks).
+- `npm run test:e2e`: Führt die Playwright-E2E-Smoke-Tests standardmäßig mit Chromium Desktop und `mobile-chromium` (`Pixel 7`) aus (inkl. Pfeiltasten-Navigation, Skip-Link, Dark Mode, `<time dateTime>`, Mobile-/Reflow-Checks sowie `@axe-core/playwright` WCAG-2.2-AA-Scans).
+- `npm run test:e2e:mobile`: Führt die E2E-Tests gezielt im Smartphone-Geräteprojekt (`Pixel 7`) aus.
 - `npm run test:e2e:firefox` / `npm run test:e2e:webkit` / `npm run test:e2e:all`: Optionale Cross-Browser-Läufe (benötigen vorab `npx playwright install firefox webkit`).
-- `npm run build`: Erstellt den Produktions-Build im Ordner `dist/`.
-- `test/server/api.http`: Ausführbare REST-Client-Sammlung zum direkten Testen aller Endpunkte und Fehlerfälle (`400`, `401`, `403`, `404`, `409`, `415`).
+- `npm run build`: Erstellt den Produktions-Build inkl. PWA-Manifest und Service Worker (`NetworkFirst`, ohne `/api/*`) im Ordner `dist/`.
+- `test/server/api.http`: Ausführbare REST-Client-Sammlung mit `client.assert`-Prüfungen über alle 38 Anfragen zum direkten Testen aller Endpunkte und Fehlerfälle (`400`, `401`, `403`, `404`, `409`, `415`).
 
 ## REST-API-Übersicht
 
@@ -194,7 +196,7 @@ Alle geschützten Routen nutzen im Browser ein `HttpOnly`-Session-Cookie (`pfleg
 | `GET` | `/api/health` | Öffentlich | Statusprüfung der API | `200` |
 | `GET` | `/api/config` | Öffentlich | Laufzeit-Konfiguration (`{ demoAktiv }`, gekoppelt an `SEED_DEMO`) | `200` |
 | `POST` | `/api/auth/register` | Öffentlich | Neues Konto anlegen & anmelden (mit Rate-Limit) | `201`, `400`, `409`, `429` |
-| `POST` | `/api/auth/login` | Öffentlich | Anmeldung per E-Mail/eindeutigem Namen & Passwort | `200`, `400`, `401`, `409`, `429` |
+| `POST` | `/api/auth/login` | Öffentlich | Anmeldung per E-Mail/eindeutigem Namen & Passwort (ohne `409`-Vorab-Enumeration) | `200`, `400`, `401`, `429` |
 | `POST` | `/api/auth/logout` | Öffentlich | Sitzung beenden & Cookie löschen | `204` |
 | `GET` | `/api/auth/me` | Angemeldet | Aktuell angemeldetes Konto abrufen | `200`, `401` |
 | `GET` | `/api/listen` | Angemeldet | Alle Listen des angemeldeten Nutzers abrufen | `200`, `401` |
@@ -208,7 +210,7 @@ Alle geschützten Routen nutzen im Browser ein `HttpOnly`-Session-Cookie (`pfleg
 | `POST` | `/api/listen/:listeId/eintraege` | Listenmitglied | Neuen Pflege-Eintrag anlegen | `201`, `400`, `401`, `403`, `404` |
 | `GET` | `/api/listen/:listeId/eintraege/:eintragId` | Listenmitglied | Einzelnen Pflege-Eintrag abrufen | `200`, `400`, `401`, `403`, `404` |
 | `PUT` | `/api/listen/:listeId/eintraege/:eintragId` | Listenmitglied | Pflege-Eintrag vollständig ersetzen (inkl. Status-Korrektur/Undo) | `200`, `400`, `401`, `403`, `404`, `409` |
-| `POST` | `/api/listen/:listeId/eintraege/:eintragId/erledigt` | Listenmitglied | Pflege-Eintrag als erledigt markieren | `200`, `400`, `401`, `403`, `404`, `409` |
+| `POST` | `/api/listen/:listeId/eintraege/:eintragId/erledigt` | Listenmitglied | Pflege-Eintrag per gezieltem `$set`/`$unset` als erledigt markieren | `200`, `400`, `401`, `403`, `404` |
 | `DELETE` | `/api/listen/:listeId/eintraege/:eintragId` | Listenmitglied | Pflege-Eintrag (und verknüpftes Bild) löschen | `204`, `400`, `401`, `403`, `404` |
 | `POST` | `/api/listen/:listeId/codes` | `admin` | Kryptografischen Zugangscode generieren | `201`, `400`, `401`, `403`, `404` |
 | `GET` | `/api/listen/:listeId/codes/:codeId` | `admin` | Einzelnen Zugangscode abrufen | `200`, `400`, `401`, `403`, `404` |

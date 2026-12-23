@@ -8,7 +8,8 @@ import {
   formatiereVergangen,
 } from '../domain/intervall';
 import type { PflegeEintrag } from '../domain/types';
-import { abstand, farben, radien } from '../theme';
+import { abstand, radien, useFarben, useThemenStyles } from '../theme';
+import type { FarbPalette } from '../theme';
 import { ErledigtButton } from './ErledigtButton';
 
 interface PflegeKarteProps {
@@ -26,6 +27,8 @@ export function PflegeKarte({
   onOeffnen,
   onErledigt,
 }: PflegeKarteProps) {
+  const farben = useFarben();
+  const styles = useThemenStyles(erstelleStyles);
   const status = berechneAufgabenStatus(eintrag, jetzt);
   const zuletztText = formatiereVergangen(eintrag.zuletztErledigtAm, jetzt);
   const naechsterText = formatiereNaechstenTermin(status, jetzt);
@@ -110,7 +113,8 @@ export function PflegeKarte({
   );
 }
 
-const styles = StyleSheet.create({
+const erstelleStyles = (farben: FarbPalette) =>
+  StyleSheet.create({
   karte: {
     flexDirection: 'row',
     alignItems: 'center',
@@ -120,15 +124,15 @@ const styles = StyleSheet.create({
     borderColor: farben.rahmen,
     padding: abstand.lg,
     gap: abstand.md,
-    shadowColor: '#1C2B1A',
-    shadowOpacity: 0.06,
+    shadowColor: farben.schatten,
+    shadowOpacity: 0.12,
     shadowOffset: { width: 0, height: 2 },
     shadowRadius: 6,
     elevation: 2,
   },
   karteUeberfaellig: {
     borderColor: farben.rotRahmen,
-    backgroundColor: '#FFFDFD',
+    backgroundColor: farben.bgUeberfaellig,
   },
   inhalt: {
     flex: 1,

@@ -16,7 +16,8 @@
     "test:all": "vitest run",
     "test:coverage": "vitest run --project unit --coverage",
     "test:coverage:all": "vitest run --coverage",
-    "test:e2e": "playwright test --project=chromium",
+    "test:e2e": "playwright test --project=chromium --project=mobile-chromium",
+    "test:e2e:mobile": "playwright test --project=mobile-chromium",
     "test:e2e:firefox": "playwright test --project=firefox",
     "test:e2e:webkit": "playwright test --project=webkit",
     "test:e2e:all": "playwright test",
@@ -31,6 +32,7 @@
     "react-dom": "^19.3.1"
   },
   "devDependencies": {
+    "@axe-core/playwright": "^4.14.1",
     "@eslint/js": "^10.0.1",
     "@playwright/test": "^1.66.1",
     "@testing-library/jest-dom": "^7.0.1",
@@ -51,6 +53,11 @@
     "typescript": "~6.0.3",
     "typescript-eslint": "^8.72.1",
     "vite": "^8.3.6",
+    "vite-plugin-pwa": "^2.0.0",
     "vitest": "^5.1.0"
+  },
+  "overrides": {
+    "glob": "^15.0.10",
+    "minimatch": "^11.0.22"
   }
 }

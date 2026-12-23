@@ -76,7 +76,13 @@ describe('PflegeDetail', () => {
     expect(screen.getByText('Nassfutter und frisches Wasser geben')).toBeInTheDocument();
     expect(screen.getByText('Täglich (08:00, 18:00 Uhr)')).toBeInTheDocument();
     expect(screen.getByText(/\(von Max\)/)).toBeInTheDocument();
-    expect(screen.getByText('Nächster Termin').nextElementSibling).toBeInTheDocument();
+    const zuletztDd = screen.getByText('Zuletzt versorgt am / von').nextElementSibling;
+    const zuletztTime = zuletztDd?.querySelector('time');
+    expect(zuletztTime).toHaveAttribute('datetime', eintrag.zuletztErledigtAm);
+    const naechsterDd = screen.getByText('Nächster Termin').nextElementSibling;
+    expect(naechsterDd).toBeInTheDocument();
+    const naechsterTime = naechsterDd?.querySelector('time');
+    expect(naechsterTime?.getAttribute('datetime')).toMatch(/^\d{4}-\d{2}-\d{2}T/);
 
     // Lokale Demo-Bilder werden ohne API-Basis-URL unverändert übernommen
     rerender(

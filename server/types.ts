@@ -12,6 +12,8 @@ export * from '../shared/types.ts';
 export interface BenutzerDokument {
   id: string;
   name: string;
+  /** Normalisierte Kleinschreibvariante von `name` für den indizierten Login-Lookup (nicht öffentlich). */
+  nameNormalisiert?: string;
   email: string;
   passwortHash: string;
   erstelltAm: string;
