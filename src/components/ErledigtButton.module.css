@@ -15,7 +15,7 @@
 }
 
 .knopf:hover:not(:disabled) {
-  background: rgb(58 107 56 / 8%);
+  background: var(--knopf-hover-sanft);
 }
 
 .knopf:active:not(:disabled) {

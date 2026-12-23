@@ -24,7 +24,7 @@
 }
 
 .kategorieKnopfAktiv {
-  border-color: var(--primaer);
+  border-color: var(--gruen-akzent);
   background: var(--gruen-flaeche);
   color: var(--gruen-text);
 }
@@ -33,7 +33,7 @@
   padding: 14px;
   border: 1.5px dashed var(--rahmen-input);
   border-radius: 12px;
-  background: #f8fbf7;
+  background: var(--bg-subtil);
 }
 
 .fotoUploadSteuerung {

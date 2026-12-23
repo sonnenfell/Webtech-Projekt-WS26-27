@@ -89,3 +89,7 @@ export interface BildUploadAntwort {
   id: string;
   url: string;
 }
+
+export interface AppKonfiguration {
+  demoAktiv: boolean;
+}

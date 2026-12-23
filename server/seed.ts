@@ -5,6 +5,14 @@ import type { BenutzerDokument, PflegeListeDokument } from './types.ts';
 
 export const DEMO_PASSWORT = 'Pflege123!';
 
+/** Prüft anhand von SEED_DEMO (oder NODE_ENV), ob Demo-Konten bei leerer DB angelegt und im Login angeboten werden sollen. */
+export function sollDemoSeeden(env: Record<string, string | undefined> = process.env): boolean {
+  const explizit = env.SEED_DEMO?.trim().toLowerCase();
+  if (explizit === 'true' || explizit === '1') return true;
+  if (explizit === 'false' || explizit === '0') return false;
+  return env.NODE_ENV !== 'production';
+}
+
 const DEMO_BENUTZER_VORLAGEN = [
   { id: 'user-max', name: 'Max', email: 'max@wg-koblenz.de' },
   { id: 'user-lisa', name: 'Lisa', email: 'lisa@wg-koblenz.de' },

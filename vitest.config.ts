@@ -11,6 +11,24 @@ export default defineConfig({
     setupFiles: ['./src/setupTests.ts'],
     css: true,
     exclude: ['**/node_modules/**', '**/dist/**', 'mobile/**', 'test/e2e/**'],
+    projects: [
+      {
+        extends: true,
+        test: {
+          name: 'unit',
+          include: ['src/**/*.test.{ts,tsx}', 'test/server/*.test.ts', 'test/mobile/**/*.test.ts'],
+          exclude: ['test/server/mongo.test.ts'],
+        },
+      },
+      {
+        extends: true,
+        test: {
+          name: 'mongo',
+          environment: 'node',
+          include: ['test/server/mongo.test.ts'],
+        },
+      },
+    ],
     coverage: {
       provider: 'v8',
       reporter: ['text', 'html', 'lcov', 'json-summary'],
@@ -22,6 +40,7 @@ export default defineConfig({
         'src/**/*.test.{ts,tsx}',
         'src/types/**',
         'shared/types.ts',
+        'server/server.ts',
         'server/types.ts',
       ],
     },

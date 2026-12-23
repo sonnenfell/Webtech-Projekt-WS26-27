@@ -6,7 +6,7 @@
   align-items: center;
   justify-content: center;
   padding: 20px;
-  background: rgb(20 34 18 / 55%);
+  background: var(--hintergrund-overlay);
 }
 
 .karte {

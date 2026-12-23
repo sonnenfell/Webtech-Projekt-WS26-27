@@ -4,6 +4,7 @@
  * über `VITE_API_URL` konfigurieren (Standard: `http://localhost:3001`).
  */
 import type {
+  AppKonfiguration,
   Benutzer,
   BildUploadAntwort,
   CodeEinstellungen,
@@ -114,6 +115,14 @@ async function anfrage<T>(pfad: string, init?: RequestInit): Promise<T> {
   }
 
   return daten as T;
+}
+
+// --- Konfiguration ---
+
+export async function holeAppKonfiguration(): Promise<AppKonfiguration> {
+  return anfrage<AppKonfiguration>('/api/config', {
+    method: 'GET',
+  });
 }
 
 // --- Auth ---

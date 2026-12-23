@@ -5,6 +5,9 @@
 ### 1. Health-Check (200 OK)
 GET {{baseUrl}}/api/health
 
+### 1b. Öffentliche Laufzeit-Konfiguration inkl. demoAktiv-Flag (200 OK, Cache-Control: no-store)
+GET {{baseUrl}}/api/config
+
 ### 2. Geschützte Route ohne Sitzung (401 Unauthorized)
 GET {{baseUrl}}/api/listen
 

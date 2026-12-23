@@ -37,7 +37,7 @@
   padding: 12px 14px;
   border: 1.5px solid var(--rahmen);
   border-radius: 10px;
-  background: #f8fbf7;
+  background: var(--bg-subtil);
   color: var(--text-haupt);
   font-size: 17px;
   font-weight: 700;
@@ -73,7 +73,7 @@
   padding: 12px 14px;
   border: 1.5px solid var(--rahmen);
   border-radius: 12px;
-  background: #f8fbf7;
+  background: var(--bg-subtil);
 }
 
 .mitgliedInfo {
@@ -175,7 +175,7 @@
   padding: 10px 12px;
   border: 1.5px solid var(--rahmen);
   border-radius: 10px;
-  background: #f8fbf7;
+  background: var(--bg-subtil);
   cursor: pointer;
 }
 
@@ -183,7 +183,7 @@
   width: 22px;
   height: 22px;
   margin: 1px 0 0;
-  accent-color: var(--primaer);
+  accent-color: var(--gruen-akzent);
   flex-shrink: 0;
 }
 

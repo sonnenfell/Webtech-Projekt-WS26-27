@@ -13,11 +13,11 @@
 
 .karte:hover {
   border-color: var(--rahmen-input);
-  box-shadow: 0 4px 12px rgb(28 43 26 / 9%);
+  box-shadow: var(--schatten-karte-hover);
 }
 
 .karteUeberfaellig {
-  border-color: #e4a1a1;
+  border-color: var(--rot-rahmen-sanft);
 }
 
 .link {

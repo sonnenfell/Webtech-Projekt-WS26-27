@@ -59,7 +59,7 @@
   border: 1.5px solid var(--rahmen);
   border-radius: 12px;
   background: var(--bg-karte);
-  box-shadow: 0 10px 24px rgb(20 34 18 / 16%);
+  box-shadow: var(--schatten-popover);
 }
 
 .dropdownOption {

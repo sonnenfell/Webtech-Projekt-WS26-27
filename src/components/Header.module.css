@@ -96,7 +96,7 @@
   border-radius: 14px;
   background: var(--bg-karte);
   color: var(--text-haupt);
-  box-shadow: 0 12px 28px rgb(20 34 18 / 20%);
+  box-shadow: var(--schatten-popover);
 }
 
 .menueKopf {

@@ -41,10 +41,10 @@ export function ErledigtButton({
         ? 'Erledigen'
         : 'Erledigt';
 
-  let innenFuellung = '#EAF3E9';
-  if (status.typ === 'bald_faellig') innenFuellung = '#FAF6E4';
-  if (status.typ === 'faellig') innenFuellung = '#F2B705';
-  if (status.typ === 'ueberfaellig') innenFuellung = '#B91C1C';
+  let innenFuellung = 'var(--gruen-flaeche)';
+  if (status.typ === 'bald_faellig') innenFuellung = 'var(--gelb-flaeche)';
+  if (status.typ === 'faellig') innenFuellung = 'var(--gelb-knopf)';
+  if (status.typ === 'ueberfaellig') innenFuellung = 'var(--rot-knopf)';
 
   return (
     <button
@@ -66,10 +66,10 @@ export function ErledigtButton({
             fill={innenFuellung}
             stroke={
               status.typ === 'ueberfaellig'
-                ? '#7F1D1D'
+                ? 'var(--rot-ring)'
                 : status.typ === 'faellig'
-                  ? '#8A6000'
-                  : '#3A6B38'
+                  ? 'var(--gelb-knopf-rahmen)'
+                  : 'var(--gruen-akzent)'
             }
             strokeWidth={istVollFarbe ? 2.5 : 4}
           />

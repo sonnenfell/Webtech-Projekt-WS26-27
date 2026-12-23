@@ -11,6 +11,7 @@ import {
   erstelleListe,
   generiereCodeApi,
   holeAktuellenBenutzer,
+  holeAppKonfiguration,
   holeListen,
   ladeBildHoch,
   loescheCodeApi,
@@ -83,6 +84,7 @@ export interface RueckgaengigDaten {
  */
 export function usePflegeDaten() {
   const [aktiverBenutzer, setAktiverBenutzer] = useState<Benutzer | null>(null);
+  const [demoAktiv, setDemoAktiv] = useState(false);
   const [listen, setListen] = useState<PflegeListe[]>([]);
   const [aktiveListeId, setAktiveListeId] = useState<string>(leseAktiveListePraeferenz);
   const [laedt, setLaedt] = useState(true);
@@ -94,6 +96,15 @@ export function usePflegeDaten() {
   const [jetzt, setJetzt] = useState<Date>(() => new Date());
 
   const [ladeVersuch, setLadeVersuch] = useState(0);
+
+  const ladeDemoStatus = useCallback(async (): Promise<boolean> => {
+    try {
+      const konfig = await holeAppKonfiguration();
+      return konfig.demoAktiv === true;
+    } catch {
+      return false;
+    }
+  }, []);
 
   const aktualisiereAktiveListeId = useCallback((neueId: string) => {
     setAktiveListeId(neueId);
@@ -144,6 +155,9 @@ export function usePflegeDaten() {
           setAktiverBenutzer(null);
           setListen([]);
           aktualisiereAktiveListeId('');
+          const aktiv = await ladeDemoStatus();
+          if (abgebrochen) return;
+          setDemoAktiv(aktiv);
         } else {
           setLadeFehler(
             fehlerTextAusUnknown(
@@ -163,7 +177,7 @@ export function usePflegeDaten() {
     return () => {
       abgebrochen = true;
     };
-  }, [ladeVersuch, aktualisiereAktiveListeId]);
+  }, [ladeVersuch, aktualisiereAktiveListeId, ladeDemoStatus]);
 
   // Minütlicher Ticker hält Fälligkeitsstatus und Fortschrittsringe live aktuell
   useEffect(() => {
@@ -242,12 +256,13 @@ export function usePflegeDaten() {
         setListen([]);
         aktualisiereAktiveListeId('');
         setRueckgaengigDaten(null);
+        setDemoAktiv(await ladeDemoStatus());
         setMeldung('Du wurdest abgemeldet.');
       } catch (err) {
         setAktionsFehler(fehlerTextAusUnknown(err, 'Abmeldung fehlgeschlagen.'));
       }
     });
-  }, [aktualisiereAktiveListeId, mitSpeicherStatus]);
+  }, [aktualisiereAktiveListeId, ladeDemoStatus, mitSpeicherStatus]);
 
   const erledigtMarkieren = useCallback(
     async (eintragId: string, zielListeId?: string) => {
@@ -530,6 +545,7 @@ export function usePflegeDaten() {
 
   return {
     aktiverBenutzer,
+    demoAktiv,
     listen,
     aktiveListe,
     laedt,

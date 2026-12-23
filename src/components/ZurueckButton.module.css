@@ -23,7 +23,7 @@
 
 .knopf:hover {
   background: var(--bg-sekundaer);
-  border-color: var(--bg-header);
+  border-color: var(--gruen-akzent);
 }
 
 .knopf:active {

@@ -20,6 +20,7 @@
 }
 
 .modusTab {
+  position: relative;
   min-height: 44px;
   padding: 8px 12px;
   border: 0;
@@ -33,6 +34,14 @@
   background: var(--bg-karte);
   color: var(--text-haupt);
   box-shadow: 0 1px 4px rgb(0 0 0 / 10%);
+}
+
+.modusTab[aria-selected='true']::after {
+  content: '';
+  position: absolute;
+  inset: auto 10px 2px;
+  border-block-end: 3px solid var(--gruen-akzent);
+  border-radius: 2px;
 }
 
 .fehlerbox {
@@ -86,14 +95,14 @@
   padding: 10px 12px;
   border: 1.5px solid var(--rahmen);
   border-radius: 10px;
-  background: #f8fbf7;
+  background: var(--bg-subtil);
   color: var(--text-haupt);
   text-align: left;
   font-size: 14px;
 }
 
 .demoKontoKnopf:hover:not(:disabled) {
-  border-color: var(--primaer);
+  border-color: var(--gruen-akzent);
   background: var(--gruen-flaeche);
 }
 

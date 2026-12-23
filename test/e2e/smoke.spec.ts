@@ -46,11 +46,48 @@ test.describe('PflegeRunde E2E-Smoke-Tests', () => {
       'anmeldung-fehler',
     );
 
+    // Tabliste auf Anmeldung per Pfeiltasten wechseln
+    const tabAnmelden = page.getByRole('tab', { name: 'Anmelden' });
+    await tabAnmelden.focus();
+    await page.keyboard.press('ArrowRight');
+    await expect(page.getByRole('tab', { name: 'Konto erstellen' })).toBeFocused();
+    await expect(page.getByRole('heading', { level: 1, name: 'Konto erstellen' })).toBeVisible();
+    await page.keyboard.press('ArrowLeft');
+    await expect(tabAnmelden).toBeFocused();
+    await expect(page.getByRole('heading', { level: 1, name: 'Willkommen zurück' })).toBeVisible();
+
     // Als Demo-Admin Max anmelden
     await page.getByRole('button', { name: /Max.*Direkt anmelden/i }).click();
     await expect(page.getByRole('button', { name: 'WG-Haushalt', exact: true })).toBeVisible();
     await expect(page.getByRole('heading', { name: 'Katze Minka' })).toBeVisible();
     await expect(liveRegion).toContainText('Angemeldet als Max.');
+
+    // Listenwechsel über Tastatur (ArrowDown + ArrowDown + Enter) in ListenKopf
+    const listenAuswahl = page.getByRole('button', { name: 'WG-Haushalt', exact: true });
+    await listenAuswahl.focus();
+    await page.keyboard.press('ArrowDown');
+    await expect(page.getByRole('option', { name: 'WG-Haushalt' })).toBeFocused();
+    await page.keyboard.press('ArrowDown');
+    await expect(page.getByRole('option', { name: 'Büro-Pflanzen (Etage 2)' })).toBeFocused();
+    await page.keyboard.press('Enter');
+    const bueroAuswahl = page.getByRole('button', { name: 'Büro-Pflanzen (Etage 2)', exact: true });
+    await expect(bueroAuswahl).toBeVisible();
+    await expect(bueroAuswahl).toBeFocused();
+    await page.keyboard.press('ArrowUp');
+    await page.keyboard.press('Home');
+    await page.keyboard.press('Enter');
+    await expect(listenAuswahl).toBeVisible();
+
+    // Benutzermenü im Header per Pfeiltasten öffnen und per Escape zurück auf den Auslöser schließen
+    const benutzerKnopf = page.getByRole('button', { name: 'Max', exact: true });
+    await benutzerKnopf.focus();
+    await page.keyboard.press('ArrowDown');
+    await expect(page.getByRole('menuitemradio', { name: 'WG-Haushalt' })).toBeFocused();
+    await page.keyboard.press('End');
+    await expect(page.getByRole('menuitem', { name: 'Abmelden' })).toBeFocused();
+    await page.keyboard.press('Escape');
+    await expect(page.getByRole('menu')).toHaveCount(0);
+    await expect(benutzerKnopf).toBeFocused();
 
     // Erledigt-Markierung und Rückgängig über Live-Region prüfen
     await page.getByRole('button', { name: /Katze Minka als erledigt markieren/i }).click();
@@ -154,5 +191,24 @@ test.describe('PflegeRunde E2E-Smoke-Tests', () => {
     // Großer Zurück-Button führt zurück zur Startseite
     await page.getByRole('button', { name: 'Zurück' }).click();
     await expect(page.getByRole('button', { name: 'WG-Haushalt', exact: true })).toBeVisible();
+  });
+
+  test('Dark Mode (prefers-color-scheme: dark): nutzt dunkle Tokens ohne Überlauf', async ({
+    page,
+  }) => {
+    await page.emulateMedia({ colorScheme: 'dark' });
+    await page.goto('/');
+
+    await expect(page.getByRole('heading', { level: 1, name: 'Willkommen zurück' })).toBeVisible();
+    const farben = await page.evaluate(() => {
+      const stil = getComputedStyle(document.body);
+      return {
+        backgroundColor: stil.backgroundColor,
+        color: stil.color,
+      };
+    });
+    expect(farben.backgroundColor).toBe('rgb(17, 24, 17)');
+    expect(farben.color).toBe('rgb(238, 244, 237)');
+    await erwarteKeinHorizontalenUeberlauf(page);
   });
 });

@@ -7,6 +7,7 @@
 import * as SecureStore from 'expo-secure-store';
 import { Platform } from 'react-native';
 import type {
+  AppKonfiguration,
   Benutzer,
   BildUploadAntwort,
   CodeEinstellungen,
@@ -165,6 +166,14 @@ async function anfrage<T>(
   }
 
   return daten as T;
+}
+
+// --- Konfiguration ---
+
+export async function holeAppKonfiguration(): Promise<AppKonfiguration> {
+  return anfrage<AppKonfiguration>('/api/config', {
+    method: 'GET',
+  });
 }
 
 // --- Auth ---

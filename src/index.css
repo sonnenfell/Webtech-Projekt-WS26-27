@@ -1,7 +1,11 @@
-/* Globale Design-Tokens und Grundlagen für Barrierefreiheit */
+/* Globale Design-Tokens und Grundlagen für Barrierefreiheit (Light, Dark & Forced Colors) */
 :root {
+  color-scheme: light dark;
+  accent-color: var(--gruen-akzent);
+
   --bg-seite: #f3f6f2;
   --bg-karte: #ffffff;
+  --bg-subtil: #f8fbf7;
   --bg-header: #284724;
   --bg-header-pill: #426a3e;
   --bg-header-pill-hover: #4e7c49;
@@ -16,11 +20,15 @@
 
   --primaer: #3a6b38;
   --primaer-hover: #2f582d;
+  --gruen-akzent: #3a6b38;
 
   --gruen-text: #225420;
   --gruen-flaeche: #eaf3e9;
+  --gruen-flaeche-hover: #dcecd9;
+  --badge-haustier-bg: #edf4eb;
 
   --gelb-ring: #b87b00;
+  --gelb-flaeche: #faf6e4;
   --gelb-knopf: #f2b705;
   --gelb-knopf-rahmen: #8a6000;
   --gelb-knopf-icon: #1f1800;
@@ -30,12 +38,70 @@
   --rot-knopf-hover: #991b1b;
   --rot-text: #991b1b;
   --rot-flaeche: #fef2f2;
+  --rot-flaeche-hover: #fee2e2;
   --rot-rahmen: #c53030;
+  --rot-rahmen-sanft: #e4a1a1;
+  --rot-ring: #7f1d1d;
 
   --fokus-ring: #1c3d18;
   --radius-karte: 14px;
   --radius-knopf: 12px;
   --schatten-karte: 0 2px 6px rgb(28 43 26 / 6%);
+  --schatten-karte-hover: 0 4px 12px rgb(28 43 26 / 9%);
+  --schatten-popover: 0 12px 28px rgb(20 34 18 / 20%);
+  --hintergrund-overlay: rgb(20 34 18 / 55%);
+  --knopf-hover-sanft: rgb(58 107 56 / 8%);
+}
+
+@media (prefers-color-scheme: dark) {
+  :root {
+    --bg-seite: #111811;
+    --bg-karte: #1a241a;
+    --bg-subtil: #151e15;
+    --bg-header: #172b15;
+    --bg-header-pill: #294626;
+    --bg-header-pill-hover: #345730;
+    --bg-sekundaer: #243323;
+    --bg-sekundaer-hover: #2e412d;
+
+    --rahmen: #354834;
+    --rahmen-input: #7d947a;
+
+    --text-haupt: #eef4ed;
+    --text-sekundaer: #b7c8b5;
+
+    --primaer: #2f6b2d;
+    --primaer-hover: #255723;
+    --gruen-akzent: #5ab855;
+
+    --gruen-text: #94e38f;
+    --gruen-flaeche: #1d331d;
+    --gruen-flaeche-hover: #254025;
+    --badge-haustier-bg: #203722;
+
+    --gelb-ring: #b87b00;
+    --gelb-flaeche: #2f2814;
+    --gelb-knopf: #f2b705;
+    --gelb-knopf-rahmen: #d99e00;
+    --gelb-knopf-icon: #1f1800;
+    --gelb-text: #f5cb4c;
+
+    --rot-knopf: #b91c1c;
+    --rot-knopf-hover: #991b1b;
+    --rot-text: #fca5a5;
+    --rot-flaeche: #3b1919;
+    --rot-flaeche-hover: #4c2020;
+    --rot-rahmen: #f87171;
+    --rot-rahmen-sanft: #b94a4a;
+    --rot-ring: #f87171;
+
+    --fokus-ring: #9be696;
+    --schatten-karte: 0 2px 8px rgb(0 0 0 / 35%);
+    --schatten-karte-hover: 0 4px 14px rgb(0 0 0 / 45%);
+    --schatten-popover: 0 12px 28px rgb(0 0 0 / 50%);
+    --hintergrund-overlay: rgb(0 0 0 / 70%);
+    --knopf-hover-sanft: rgb(148 227 143 / 12%);
+  }
 }
 
 *,
@@ -113,4 +179,18 @@ button {
   clip-path: inset(50%);
   white-space: nowrap;
   border: 0;
+}
+
+@media (forced-colors: active) {
+  :focus-visible,
+  .skip-link:focus {
+    outline: 3px solid Highlight;
+    outline-offset: 2px;
+  }
+
+  .knopf-primaer,
+  .knopf-sekundaer,
+  .formular-karte {
+    border: 1.5px solid ButtonText;
+  }
 }

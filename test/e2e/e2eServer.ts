@@ -22,6 +22,7 @@ async function erstelleFrischeApiApp() {
     allowedOrigins: [frontendOrigin],
     logRequests: false,
     rateLimit: false,
+    demoAktiv: true,
   });
 }
 

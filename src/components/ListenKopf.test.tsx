@@ -1,4 +1,4 @@
-import { fireEvent, render, screen, within } from '@testing-library/react';
+import { act, fireEvent, render, screen, within } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
 import { describe, expect, it, vi } from 'vitest';
 import type { PflegeListe } from '../types/pflege';
@@ -120,5 +120,94 @@ describe('ListenKopf', () => {
 
     fireEvent.mouseDown(screen.getByTestId('aussenbereich'));
     expect(screen.queryByRole('listbox')).not.toBeInTheDocument();
+  });
+
+  it('unterstützt Tastaturnavigation mit ArrowDown/Up, Home/End, Enter, Escape, Shift+Tab, Tab und focusin', async () => {
+    const user = userEvent.setup();
+    const onListeWaehlen = vi.fn();
+    const gartenListe = erstelleListe('liste-garten', 'Balkon & Garten');
+
+    render(
+      <div>
+        <ListenKopf
+          aktiveListe={bueroListe}
+          verfuegbareListen={[wgListe, bueroListe, gartenListe]}
+          onListeWaehlen={onListeWaehlen}
+          onEinstellungenOeffnen={vi.fn()}
+        />
+        <button type="button">Außerhalb</button>
+      </div>,
+    );
+
+    const trigger = screen.getByRole('button', { name: 'Büro-Pflanzen' });
+    trigger.focus();
+
+    // ArrowDown am geschlossenen Trigger öffnet die Listbox und fokussiert die aktuell aktive Option
+    await user.keyboard('{ArrowDown}');
+    const wgOption = screen.getByRole('option', { name: 'WG-Haushalt' });
+    const bueroOption = screen.getByRole('option', { name: 'Büro-Pflanzen' });
+    const gartenOption = screen.getByRole('option', { name: 'Balkon & Garten' });
+    expect(bueroOption).toHaveFocus();
+
+    // Zyklisches Navigieren sowie Home und End
+    await user.keyboard('{ArrowDown}');
+    expect(gartenOption).toHaveFocus();
+    await user.keyboard('{ArrowDown}');
+    expect(wgOption).toHaveFocus();
+    await user.keyboard('{ArrowUp}');
+    expect(gartenOption).toHaveFocus();
+    await user.keyboard('{Home}');
+    expect(wgOption).toHaveFocus();
+    await user.keyboard('{End}');
+    expect(gartenOption).toHaveFocus();
+
+    // Andere Taste ändert den Fokus nicht
+    await user.keyboard('x');
+    expect(gartenOption).toHaveFocus();
+
+    // Enter wählt Option, schließt die Listbox und gibt Fokus an Trigger zurück
+    await user.keyboard('{Enter}');
+    expect(onListeWaehlen).toHaveBeenCalledWith('liste-garten');
+    expect(screen.queryByRole('listbox')).not.toBeInTheDocument();
+    expect(trigger).toHaveFocus();
+
+    // ArrowUp am geschlossenen Trigger öffnet und fokussiert die aktive Option
+    await user.keyboard('{ArrowUp}');
+    expect(screen.getByRole('option', { name: 'Büro-Pflanzen' })).toHaveFocus();
+
+    // Escape in der Listbox schließt sie und gibt Fokus an Trigger zurück
+    await user.keyboard('{Escape}');
+    expect(screen.queryByRole('listbox')).not.toBeInTheDocument();
+    expect(trigger).toHaveFocus();
+
+    // Shift+Tab schließt und fokussiert Trigger
+    await user.keyboard('{Enter}');
+    expect(screen.getByRole('option', { name: 'Büro-Pflanzen' })).toHaveFocus();
+    await user.keyboard('{Shift>}{Tab}{/Shift}');
+    expect(screen.queryByRole('listbox')).not.toBeInTheDocument();
+    expect(trigger).toHaveFocus();
+
+    // Fokus außerhalb (focusin) schließt die Listbox
+    await user.keyboard('{ArrowDown}');
+    act(() => {
+      screen.getByRole('button', { name: 'Außerhalb' }).focus();
+    });
+    expect(screen.queryByRole('listbox')).not.toBeInTheDocument();
+
+    // Escape auf document mit Fokus im Bereich schließt und gibt Fokus an Trigger zurück
+    await user.click(trigger);
+    trigger.focus();
+    fireEvent.keyDown(document, { key: 'Escape' });
+    expect(screen.queryByRole('listbox')).not.toBeInTheDocument();
+    expect(trigger).toHaveFocus();
+
+    // ArrowDown am bereits offenen Trigger springt zur aktiven Option
+    await user.click(trigger);
+    await user.keyboard('{ArrowDown}');
+    expect(screen.getByRole('option', { name: 'Büro-Pflanzen' })).toHaveFocus();
+
+    // Tab schließt asynchron und erlaubt natürlichen Fokuswechsel
+    await user.keyboard('{Tab}');
+    expect(screen.getByRole('button', { name: /Einstellungen für Büro-Pflanzen/i })).toHaveFocus();
   });
 });

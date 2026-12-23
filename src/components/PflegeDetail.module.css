@@ -114,7 +114,7 @@
   width: 100%;
   min-height: 50px;
   padding: 12px 18px;
-  border: 1.5px solid var(--primaer);
+  border: 1.5px solid var(--gruen-akzent);
   border-radius: var(--radius-knopf);
   background: var(--gruen-flaeche);
   color: var(--gruen-text);
@@ -123,7 +123,7 @@
 }
 
 .knopfErledigt:hover:not(:disabled) {
-  background: #dcecd9;
+  background: var(--gruen-flaeche-hover);
 }
 
 .knopfErledigt:disabled,
@@ -145,7 +145,7 @@
 }
 
 .knopfLoeschen:hover:not(:disabled) {
-  background: #fee2e2;
+  background: var(--rot-flaeche-hover);
 }
 
 @media (min-width: 640px) {

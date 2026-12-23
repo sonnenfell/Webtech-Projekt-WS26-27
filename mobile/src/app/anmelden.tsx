@@ -25,7 +25,7 @@ const DEMO_PASSWORT = 'Pflege123!';
 
 export default function AnmeldenScreen() {
   const router = useRouter();
-  const { benutzer, laedt, benutzerAnmelden, benutzerRegistrieren } = usePflege();
+  const { benutzer, demoAktiv, laedt, benutzerAnmelden, benutzerRegistrieren } = usePflege();
 
   const [modus, setModus] = useState<'anmelden' | 'registrieren'>('anmelden');
   const [kennung, setKennung] = useState('');
@@ -239,35 +239,37 @@ export default function AnmeldenScreen() {
         </Pressable>
       </View>
 
-      <View style={styles.demoKarte}>
-        <Text style={styles.demoTitel}>Demo-Testzugänge (Passwort: Pflege123!)</Text>
-        <Text style={styles.demoHinweis}>
-          Tippe auf ein Konto, um dich direkt über die Web API anzumelden:
-        </Text>
-        <View style={styles.demoListe}>
-          {DEMO_KONTEN.map((konto) => (
-            <Pressable
-              key={konto.email}
-              onPress={() => {
-                void loginAusfuehren(konto.email, DEMO_PASSWORT);
-              }}
-              disabled={sendet}
-              accessibilityRole="button"
-              accessibilityLabel={`Als ${konto.name} anmelden`}
-              style={[styles.demoKnopf, sendet && styles.deaktiviert]}
-            >
-              <View style={styles.demoInfo}>
-                <Text style={styles.demoName}>
-                  {konto.name}{' '}
-                  <Text style={styles.demoBadge}>· {konto.hinweis}</Text>
-                </Text>
-                <Text style={styles.demoEmail}>{konto.email}</Text>
-              </View>
-              <Text style={styles.demoAktion}>Anmelden →</Text>
-            </Pressable>
-          ))}
+      {demoAktiv && (
+        <View style={styles.demoKarte}>
+          <Text style={styles.demoTitel}>Demo-Testzugänge (Passwort: Pflege123!)</Text>
+          <Text style={styles.demoHinweis}>
+            Tippe auf ein Konto, um dich direkt über die Web API anzumelden:
+          </Text>
+          <View style={styles.demoListe}>
+            {DEMO_KONTEN.map((konto) => (
+              <Pressable
+                key={konto.email}
+                onPress={() => {
+                  void loginAusfuehren(konto.email, DEMO_PASSWORT);
+                }}
+                disabled={sendet}
+                accessibilityRole="button"
+                accessibilityLabel={`Als ${konto.name} anmelden`}
+                style={[styles.demoKnopf, sendet && styles.deaktiviert]}
+              >
+                <View style={styles.demoInfo}>
+                  <Text style={styles.demoName}>
+                    {konto.name}{' '}
+                    <Text style={styles.demoBadge}>· {konto.hinweis}</Text>
+                  </Text>
+                  <Text style={styles.demoEmail}>{konto.email}</Text>
+                </View>
+                <Text style={styles.demoAktion}>Anmelden →</Text>
+              </Pressable>
+            ))}
+          </View>
         </View>
-      </View>
+      )}
     </ScrollView>
   );
 }

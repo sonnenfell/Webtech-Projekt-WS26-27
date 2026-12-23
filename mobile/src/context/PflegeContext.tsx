@@ -16,6 +16,7 @@ import {
   erstelleListe,
   generiereCodeApi,
   holeAktuellenBenutzer,
+  holeAppKonfiguration,
   holeEintrag,
   holeListen,
   ladeBildHoch,
@@ -53,6 +54,7 @@ export interface RueckgaengigDaten {
 
 interface PflegeContextWert {
   benutzer: Benutzer | null;
+  demoAktiv: boolean;
   listen: PflegeListe[];
   aktiveListe: PflegeListe | null;
   laedt: boolean;
@@ -115,6 +117,7 @@ function fehlerText(err: unknown, fallback: string): string {
 
 export function PflegeProvider({ children }: { children: React.ReactNode }) {
   const [benutzer, setBenutzer] = useState<Benutzer | null>(null);
+  const [demoAktiv, setDemoAktiv] = useState(false);
   const [listen, setListen] = useState<PflegeListe[]>([]);
   const [aktiveListeId, setAktiveListeId] = useState('');
   const [laedt, setLaedt] = useState(true);
@@ -128,6 +131,15 @@ export function PflegeProvider({ children }: { children: React.ReactNode }) {
 
   const aktiveListeIdRef = useRef(aktiveListeId);
   aktiveListeIdRef.current = aktiveListeId;
+
+  const ladeDemoStatus = useCallback(async (): Promise<boolean> => {
+    try {
+      const konfig = await holeAppKonfiguration();
+      return konfig.demoAktiv === true;
+    } catch {
+      return false;
+    }
+  }, []);
 
   const aktualisiereListeImState = useCallback(
     (listeId: string, updater: (liste: PflegeListe) => PflegeListe) => {
@@ -188,6 +200,7 @@ export function PflegeProvider({ children }: { children: React.ReactNode }) {
         setBenutzer(null);
         setListen([]);
         setAktiveListeId('');
+        setDemoAktiv(await ladeDemoStatus());
       } else {
         setLadeFehler(
           fehlerText(
@@ -199,7 +212,7 @@ export function PflegeProvider({ children }: { children: React.ReactNode }) {
     } finally {
       setLaedt(false);
     }
-  }, [waehleGueltigeListe]);
+  }, [ladeDemoStatus, waehleGueltigeListe]);
 
   const listenAktualisieren = useCallback(async () => {
     setAktualisiert(true);
@@ -325,12 +338,13 @@ export function PflegeProvider({ children }: { children: React.ReactNode }) {
           setAktiveListeId('');
           setRueckgaengigDaten(null);
           setLadeFehler('');
+          setDemoAktiv(await ladeDemoStatus());
           setMeldung('Du wurdest abgemeldet.');
         }
       },
       { bei401Abmelden: false },
     );
-  }, [mitSpeicherStatus]);
+  }, [ladeDemoStatus, mitSpeicherStatus]);
 
   const erledigtMarkieren = useCallback(
     async (eintragId: string, zielListeId?: string): Promise<boolean> => {
@@ -628,6 +642,7 @@ export function PflegeProvider({ children }: { children: React.ReactNode }) {
     <PflegeContext.Provider
       value={{
         benutzer,
+        demoAktiv,
         listen,
         aktiveListe,
         laedt,

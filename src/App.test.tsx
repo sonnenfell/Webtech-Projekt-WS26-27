@@ -16,6 +16,7 @@ import type {
 interface MockServerOptionen {
   startBenutzer?: 'max' | 'lisa' | null;
   netzwerkFehlerAnzahl?: number;
+  demoAktiv?: boolean;
 }
 
 const BENUTZER_MAP: Record<string, Benutzer> = {
@@ -199,6 +200,11 @@ function erstelleMockFetch(optionen: MockServerOptionen = {}) {
     if (verbleibendeNetzwerkFehler > 0) {
       verbleibendeNetzwerkFehler -= 1;
       throw new TypeError('Failed to fetch');
+    }
+
+    // Öffentliche Konfiguration
+    if (method === 'GET' && path === '/api/config') {
+      return jsonResponse(200, { demoAktiv: optionen.demoAktiv ?? true });
     }
 
     // Auth-Endpunkte
@@ -406,6 +412,20 @@ function erstelleMockFetch(optionen: MockServerOptionen = {}) {
           : l,
       );
       return jsonResponse(200, aktualisiert);
+    }
+
+    // Eintrag löschen (DELETE)
+    if (method === 'DELETE' && putEintragMatch) {
+      const listeId = decodeURIComponent(putEintragMatch[1]);
+      const eintragId = decodeURIComponent(putEintragMatch[2]);
+      const ziel = listen.find((l) => l.id === listeId);
+      if (!ziel?.eintraege.some((e) => e.id === eintragId)) {
+        return jsonResponse(404, { error: 'Eintrag nicht gefunden.' });
+      }
+      listen = listen.map((l) =>
+        l.id === listeId ? { ...l, eintraege: l.eintraege.filter((e) => e.id !== eintragId) } : l,
+      );
+      return jsonResponse(204);
     }
 
     // Code generieren
@@ -933,5 +953,92 @@ describe('PflegeRunde Frontend (API-Integration)', () => {
     expect(await screen.findByRole('alert')).toHaveAttribute('id', 'liste-name-fehler');
     expect(listenNameInput).toHaveAttribute('aria-invalid', 'true');
     expect(listenNameInput).toHaveAttribute('aria-describedby', 'liste-name-fehler');
+  });
+
+  it('blendet Demo-Schnellzugänge bei demoAktiv=false initial und nach dem Abmelden aus', async () => {
+    const user = userEvent.setup();
+    const { aufrufe } = erstelleMockFetch({ startBenutzer: null, demoAktiv: false });
+    const { unmount } = render(<App />);
+
+    expect(
+      await screen.findByRole('heading', { level: 1, name: 'Willkommen zurück' }),
+    ).toBeInTheDocument();
+    expect(screen.queryByRole('complementary', { name: 'Testzugänge' })).not.toBeInTheDocument();
+    expect(screen.queryByRole('button', { name: /Direkt anmelden/i })).not.toBeInTheDocument();
+    expect(aufrufe.some((a) => a.method === 'GET' && a.path === '/api/config')).toBe(true);
+
+    unmount();
+
+    // Nach Abmeldung einer bestehenden Sitzung wird /api/config erneut ausgewertet
+    erstelleMockFetch({ startBenutzer: 'max', demoAktiv: false });
+    render(<App />);
+
+    await screen.findByRole('button', { name: 'WG-Haushalt' });
+    await user.click(screen.getByRole('button', { name: 'Max' }));
+    await user.click(screen.getByRole('menuitem', { name: 'Abmelden' }));
+
+    expect(
+      await screen.findByRole('heading', { level: 1, name: 'Willkommen zurück' }),
+    ).toBeInTheDocument();
+    expect(screen.queryByRole('complementary', { name: 'Testzugänge' })).not.toBeInTheDocument();
+  });
+
+  it('navigiert zu Detail-, Bearbeiten-, Löschen-, Nicht-gefunden- und unbekannten Routen', async () => {
+    const user = userEvent.setup();
+    const { aufrufe } = erstelleMockFetch({ startBenutzer: 'max' });
+    render(<App />);
+
+    await screen.findByRole('button', { name: 'WG-Haushalt' });
+
+    // Unbekannte Route -> "Seite nicht gefunden"
+    window.location.hash = '#/gibts-nicht';
+    window.dispatchEvent(new HashChangeEvent('hashchange'));
+    expect(
+      await screen.findByRole('heading', { level: 1, name: 'Seite nicht gefunden' }),
+    ).toBeInTheDocument();
+    await user.click(screen.getByRole('button', { name: 'Zurück' }));
+    expect(await screen.findByRole('button', { name: 'WG-Haushalt' })).toBeInTheDocument();
+
+    // Nicht gefundener Eintrag (Detail & Bearbeiten)
+    window.location.hash = '#/eintraege/unbekannt';
+    window.dispatchEvent(new HashChangeEvent('hashchange'));
+    expect(
+      await screen.findByRole('heading', { level: 1, name: 'Eintrag nicht gefunden' }),
+    ).toBeInTheDocument();
+
+    window.location.hash = '#/eintraege/unbekannt/bearbeiten';
+    window.dispatchEvent(new HashChangeEvent('hashchange'));
+    expect(
+      await screen.findByRole('heading', { level: 1, name: 'Eintrag nicht gefunden' }),
+    ).toBeInTheDocument();
+    await user.click(screen.getByRole('button', { name: 'Zurück' }));
+
+    // Detailansicht öffnen, bearbeiten (PUT) und wieder löschen (DELETE)
+    await user.click(await screen.findByRole('link', { name: /Katze Minka/i }));
+    expect(await screen.findByRole('heading', { level: 1, name: 'Katze Minka' })).toBeInTheDocument();
+
+    await user.click(screen.getByRole('button', { name: 'Bearbeiten / Status korrigieren' }));
+    const nameFeld = await screen.findByLabelText('Bezeichnung (Name)');
+    await user.clear(nameFeld);
+    await user.type(nameFeld, 'Katze Minka Neu');
+    await user.click(screen.getByRole('button', { name: 'Speichern' }));
+    expect(
+      await screen.findByRole('heading', { level: 1, name: 'Katze Minka Neu' }),
+    ).toBeInTheDocument();
+    expect(
+      aufrufe.some(
+        (a) => a.method === 'PUT' && a.path === '/api/listen/liste-wg/eintraege/eintrag-minka',
+      ),
+    ).toBe(true);
+
+    await user.click(screen.getByRole('button', { name: 'Eintrag löschen' }));
+    await user.click(within(screen.getByRole('alertdialog')).getByRole('button', { name: 'Ja, löschen' }));
+    expect(await screen.findByRole('button', { name: 'WG-Haushalt' })).toBeInTheDocument();
+    expect(screen.queryByRole('heading', { name: 'Katze Minka Neu' })).not.toBeInTheDocument();
+    expect(
+      aufrufe.some(
+        (a) => a.method === 'DELETE' && a.path === '/api/listen/liste-wg/eintraege/eintrag-minka',
+      ),
+    ).toBe(true);
   });
 });

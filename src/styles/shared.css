@@ -127,7 +127,7 @@
 }
 
 .kategorie-badge--haustier {
-  background: #edf4eb;
+  background: var(--badge-haustier-bg);
   color: var(--gruen-text);
 }
 

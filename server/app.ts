@@ -7,6 +7,7 @@ import type { RateLimitOptionen } from './rateLimit.ts';
 import { erstelleAuthRouter } from './routes/auth.ts';
 import { erstelleBilderRouter } from './routes/bilder.ts';
 import { erstelleListenRouter } from './routes/listen.ts';
+import { sollDemoSeeden } from './seed.ts';
 import type { PflegeStore } from './store.ts';
 
 export interface AppOptionen {
@@ -20,6 +21,8 @@ export interface AppOptionen {
   cookieSecure?: CookieSecureModus;
   /** Rate-Limiting für Auth-/Beitritts-Endpunkte (oder false zum Deaktivieren in Tests). */
   rateLimit?: RateLimitOptionen | false;
+  /** Steuert, ob GET /api/config Demo-Schnellzugänge meldet (Standard: sollDemoSeeden()). */
+  demoAktiv?: boolean;
 }
 
 const STANDARD_ORIGINS = ['http://localhost:5173', 'http://localhost:8081'];
@@ -118,6 +121,12 @@ export function createApp(store: PflegeStore, options: AppOptionen = {}): Expres
 
   app.get('/api/health', (_req, res) => {
     res.status(200).json({ status: 'ok' });
+  });
+
+  const demoAktiv = options.demoAktiv ?? sollDemoSeeden();
+  app.get('/api/config', (_req, res) => {
+    res.setHeader('Cache-Control', 'no-store');
+    res.status(200).json({ demoAktiv });
   });
 
   app.use(

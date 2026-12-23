@@ -66,7 +66,7 @@
   content: '';
   width: 10px;
   height: 10px;
-  border: 1.5px solid var(--primaer);
+  border: 1.5px solid var(--gruen-akzent);
   border-radius: 999px;
   background: transparent;
   transition: width 140ms ease, background-color 140ms ease;
@@ -74,7 +74,7 @@
 
 .wischPunktAktiv::after {
   width: 22px;
-  background: var(--primaer);
+  background: var(--gruen-akzent);
 }
 
 .pflegeListe {

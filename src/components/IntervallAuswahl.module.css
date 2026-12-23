@@ -19,8 +19,8 @@
 }
 
 .ausloeser:hover:not(:disabled) {
-  background: #f8fbf7;
-  border-color: var(--bg-header);
+  background: var(--bg-subtil);
+  border-color: var(--gruen-akzent);
 }
 
 .ausloeser:disabled {
@@ -47,7 +47,7 @@
   padding: 16px;
   border: 1.5px solid var(--rahmen);
   border-radius: 12px;
-  background: #f8fbf7;
+  background: var(--bg-subtil);
 }
 
 .untertitel {
@@ -108,7 +108,7 @@
   width: 100%;
   min-height: 44px;
   padding: 8px 14px;
-  border: 1.5px dashed var(--primaer);
+  border: 1.5px dashed var(--gruen-akzent);
   border-radius: 10px;
   background: var(--bg-karte);
   color: var(--gruen-text);

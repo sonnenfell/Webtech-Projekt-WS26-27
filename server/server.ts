@@ -3,15 +3,9 @@ import { existsSync } from 'node:fs';
 import { pathToFileURL } from 'node:url';
 import { createApp } from './app.ts';
 import { MongoPflegeStore } from './db.ts';
-import { seedWennLeer } from './seed.ts';
+import { seedWennLeer, sollDemoSeeden } from './seed.ts';
 
-/** Prüft anhand von SEED_DEMO (oder NODE_ENV), ob Demo-Konten bei leerer DB angelegt werden sollen. */
-export function sollDemoSeeden(env: Record<string, string | undefined> = process.env): boolean {
-  const explizit = env.SEED_DEMO?.trim().toLowerCase();
-  if (explizit === 'true' || explizit === '1') return true;
-  if (explizit === 'false' || explizit === '0') return false;
-  return env.NODE_ENV !== 'production';
-}
+export { sollDemoSeeden } from './seed.ts';
 
 async function starten(): Promise<void> {
   // Lokale .env-Datei laden, falls vorhanden (ohne externes dotenv-Paket über Node-Bordmittel).
@@ -30,14 +24,15 @@ async function starten(): Promise<void> {
   if (bereinigteBilder > 0) {
     console.log(`${bereinigteBilder} verwaiste oder abgelaufene Standortfotos wurden bereinigt.`);
   }
-  if (sollDemoSeeden()) {
+  const demoAktiv = sollDemoSeeden();
+  if (demoAktiv) {
     const geseedet = await seedWennLeer(store);
     if (geseedet) {
       console.log('Demo-Benutzer und Beispiellisten wurden in MongoDB angelegt.');
     }
   }
 
-  const app = createApp(store);
+  const app = createApp(store, { demoAktiv });
   const server = app.listen(port, () => {
     console.log(`PflegeRunde API läuft auf http://localhost:${port}`);
   });

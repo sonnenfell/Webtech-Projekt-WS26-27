@@ -2,11 +2,13 @@
 
 **PflegeRunde** ist eine responsive Full-Stack-Webanwendung inklusive mobiler App (React Native / Expo) zur gemeinsamen Organisation von Pflanzen- und Haustierpflege in Wohngemeinschaften, Büros und Familien. Das Projekt entstand im Rahmen des Moduls *Webtechnologien und mobile Anwendungen* (WiSe 2026/27) auf Basis des Figma-Konzepts (Aufgabe 1), des React-Frontends (Aufgabe 2), der Express-/MongoDB-Web-API mit Authentifizierung (Aufgabe 3), der Docker-Containerisierung (Aufgabe 4) sowie der mobilen Anwendung mit React Native / Expo Router (Aufgabe 5).
 
+> **Konsolidierte Abschlussdokumentation:** Eine kompakte Gesamtübersicht zu System- und Container-Architektur, MongoDB-Datenmodell & Indizes, WCAG-2.2-AA-Prüfprotokoll, Dark Mode / Forced Colors Mode sowie allen gemessenen Test- und Coverage-Ergebnissen liegt unter [`docs/ABSCHLUSSDOKUMENTATION.md`](docs/ABSCHLUSSDOKUMENTATION.md).
+
 ## Umgesetzte Funktionen und Screens
 
 - **Startseite (`#/`)**: Übersicht aller Einträge der aktiven Liste (1-spaltig auf Smartphones, 2-spaltig ab Tablet-Breite, 3-spaltig auf dem Desktop). Bei mehreren Listen lässt sich über das Listen-Dropdown im Kopfbereich oder auf Mobilgeräten per horizontaler Wischgeste wechseln.
-- **Listen-Dropdown und Einstellungen**: Hat der angemeldete Nutzer mehr als eine Liste, erscheint der Listenname auf der Startseite als Dropdown zum Listenwechsel. Daneben liegt direkt der Einstellungsbutton für die aktive Liste.
-- **Schlankes Nutzermenü**: Über den Benutzerbutton oben rechts stehen der Listenwechsel, „Neue Liste erstellen“, „Einer Liste beitreten“ und „Abmelden“ zur Verfügung.
+- **Listen-Dropdown und Einstellungen**: Hat der angemeldete Nutzer mehr als eine Liste, erscheint der Listenname auf der Startseite als Dropdown zum Listenwechsel (inkl. voller Tastatursteuerung per Pfeiltasten, `Home`/`End`, `Enter` und `Escape`). Daneben liegt direkt der Einstellungsbutton für die aktive Liste.
+- **Schlankes Nutzermenü**: Über den Benutzerbutton oben rechts stehen der Listenwechsel, „Neue Liste erstellen“, „Einer Liste beitreten“ und „Abmelden“ zur Verfügung (WAI-ARIA-Menü mit Pfeiltasten, `Home`/`End`, `Escape` und Fokus-Rückgabe).
 - **„Erledigt“-Fortschrittsbutton**: Der Ring um den Button bleibt über 10 Stunden vor dem nächsten Termin komplett grün, füllt sich ab 10 Stunden Restzeit schrittweise gelb, wird bei Fälligkeit vollständig gelb und färbt sich rot, sobald mehr als 15 Prozent der Intervalllänge überzogen wurden. Nach dem Abhaken erscheint eine Rückgängig-Möglichkeit.
 - **Pflege-Details (`#/eintraege/:id`)**: Zeigt Standortfoto (oder leeren Platzhalter mit Hinweis), Kategorie, Standort, Aufgabe, Intervall, letzten Bearbeiter und nächsten Termin sowie Bearbeiten, Erledigt-Markierung und Löschdialog mit Bestätigung.
 - **Eintrag anlegen und bearbeiten (`#/eintraege/neu`, `#/eintraege/:id/bearbeiten`)**: Getrennte Felder für „Aufgabe“ und das ausklappbare „Intervall“ (1 bis maximal 5 Uhrzeiten, „Täglich“, „Wöchentlich“ oder „Benutzerdefiniert“ mit Wochentags-Buttons Mo–So) sowie Status-Korrektur und clientseitige Bildkomprimierung vor dem binären Upload an `/api/listen/:listeId/bilder`.
@@ -14,13 +16,15 @@
   - **Verwaltung (`admin`)**: Listenname ändern, Mitglieder anzeigen, Verwaltungsrechte übertragen/entziehen, Mitglieder per Bestätigungsdialog entfernen, Liste komplett löschen, globale Code-Optionen (Einmalcodes / 24-Stunden-Gültigkeit) steuern sowie kryptografisch erzeugte Zugangscodes einsehen, kopieren und manuell entfernen.
   - **Reguläre Mitglieder (`mitglied`)**: Nur-Lesen-Ansicht für Listenname und Mitgliederliste sowie Möglichkeit, die Liste selbst zu verlassen. Verwaltungsaktionen sind sowohl in der Oberfläche als auch serverseitig (`403 Forbidden`) gesperrt.
 - **Neue Liste erstellen (`#/liste/neu`) und Einer Liste beitreten (`#/liste/beitreten`)**: Legt neue Listen über die API an oder fügt angemeldete Nutzer per Zugangscode direkt einer bestehenden Liste hinzu.
-- **Anmeldung und Registrierung (`#/anmelden`)**: Serverseitige Session-Authentifizierung per `HttpOnly`-Cookie, Passwort-Hashing mit `crypto.scrypt` (gesalzen), Registrierung mit Duplikatsprüfung (`409 Conflict`) sowie Demo-Schnellzugängen, die den regulären Login-Endpunkt nutzen. Abgemeldete Besucher sehen keine fremden Haushaltsdaten.
+- **Anmeldung und Registrierung (`#/anmelden`)**: Serverseitige Session-Authentifizierung per `HttpOnly`-Cookie, Passwort-Hashing mit `crypto.scrypt` (gesalzen), Registrierung mit Duplikatsprüfung (`409 Conflict`), WAI-ARIA-Tabs mit Pfeiltasten-Navigation (`ArrowLeft`/`ArrowRight`/`Home`/`End` + Unterstrich-Indikator) sowie optionale Demo-Schnellzugänge, die über `GET /api/config` (`{ demoAktiv }`) strikt an `SEED_DEMO` gekoppelt sind. Abgemeldete Besucher sehen keine fremden Haushaltsdaten.
 - **Lade- und Fehlerzustände**: Sichtbare Ladeanzeigen beim Datenabruf, gesperrte Submit-Buttons während laufender Schreibvorgänge sowie Fehlermeldungen mit „Erneut versuchen“-Button bei nicht erreichbarem Backend.
 - **Softwareergonomie**: Jede Unterseite endet mit einem großen „Zurück“-Button am unteren Bildschirmrand für die einhändige Smartphone-Bedienung. Ein Klick auf das Logo in der Kopfzeile führt jederzeit zur Hauptansicht zurück.
 
 ## Demo-Konten und Beispiellisten
 
-Beim ersten Start des Servers gegen eine leere MongoDB-Datenbank legt das Seed-Skript (steuerbar über `SEED_DEMO`) automatisch vier Demo-Konten (Passwort jeweils `Pflege123!`, serverseitig mit Salt & `scrypt` gehasht) sowie drei Beispiellisten mit dynamisch relativ zur aktuellen Uhrzeit berechneten Zeitstempeln an:
+Beim ersten Start des Servers gegen eine leere MongoDB-Datenbank legt das Seed-Skript (steuerbar über `SEED_DEMO`, Standard im Entwicklungsmodus `true`, bei `NODE_ENV=production` / Docker Compose `false`) automatisch vier Demo-Konten (Passwort jeweils `Pflege123!`, serverseitig mit Salt & `scrypt` gehasht) sowie drei Beispiellisten mit dynamisch relativ zur aktuellen Uhrzeit berechneten Zeitstempeln an.
+
+Über den öffentlichen Endpunkt **`GET /api/config`** (`Cache-Control: no-store`) meldet die API `{ "demoAktiv": true | false }` direkt passend zu `SEED_DEMO`. Sowohl die Web-App als auch die mobile App zeigen die Demo-Schnellzugänge auf der Anmeldeseite **nur** bei `demoAktiv: true` an (*Fail-Closed* bei deaktiviertem `SEED_DEMO` oder Fehler):
 
 - **Max** (`max@wg-koblenz.de`): Verwalter (`admin`) von „WG-Haushalt“ und Mitglied in „Büro-Pflanzen (Etage 2)“ – ideal zum Testen von Listen-Dropdown, Wischgeste und Admin-Funktionen.
 - **Lisa** (`lisa@wg-koblenz.de`): Reguläres Mitglied (`mitglied`) in „WG-Haushalt“ – zeigt das Ausblenden des Listen-Dropdowns bei nur einer Liste sowie die eingeschränkte Mitglieder-Ansicht (`403` bei Verwaltungsaktionen).
@@ -29,11 +33,11 @@ Beim ersten Start des Servers gegen eine leere MongoDB-Datenbank legt das Seed-S
 
 ## Technologiewahl und Architektur
 
-- **Gemeinsame Fachlogik (`shared/`)**: Typen (`shared/types.ts`), Intervall-/Fälligkeitsberechnung (`shared/intervall.ts`) und Zugangscode-Hilfsfunktionen (`shared/codes.ts`) werden ohne Duplizierung von Frontend und Backend genutzt.
-- **Frontend (`src/`)**: React 19, TypeScript (`strict: true`) und Vite, entflochten in API-Client (`src/api/client.ts`), Custom Hooks (`src/hooks/useHashRoute.ts`, `src/hooks/usePflegeDaten.ts`), modulare Komponenten (`src/components/`) mit CSS Modules (`*.module.css`) und gemeinsame Design-Tokens (`src/index.css`, `src/styles/shared.css`).
-- **Backend (`server/`)**: Node.js 22+ mit Express 5 und nativer TypeScript-Ausführung (`node server/server.ts`, `strict: true`), gezielter Multi-Origin-CORS-Konfiguration (`credentials: true`, ohne Wildcard `*`), aktiver CSRF-`Origin`-Prüfung für schreibende Methoden (`POST`/`PUT`/`PATCH`/`DELETE`), globalen Sicherheitsheadern (`X-Content-Type-Options`, `X-Frame-Options`, `Referrer-Policy`), Dual-Auth (`HttpOnly`-Cookie im Browser, optional `Authorization: Bearer <token>` per `X-Auth-Mode: bearer` für native Mobile-Clients), Dummy-Hash-Verifikation gegen Timing-Seitenkanäle beim Login, konfigurierbarem `trust proxy` (`TRUST_PROXY`, Standard `false`) und `COOKIE_SECURE`, über MongoDB verteiltem Rate-Limiting (`429`), zentraler Auth-Middleware (`anmeldungPruefen`), `Cache-Control: no-store` auf privaten Endpunkten inklusive `/api/bilder/:bildId`, `Location`-Headern bei `201 Created`, serverseitiger Eingabe- und Magic-Byte-Validierung, Upload-Quoten/TTL sowie rollenbasierter Autorisierung (`admin` vs. `mitglied`).
-- **Datenbank (MongoDB)**: Offizieller `mongodb`-Treiber mit atomaren Updates (`$set`, `$unset`, `$push`, `$pull`, `$inc`, `findOneAndUpdate`) über die fünf Collections `benutzer`, `listen` (Einträge und Zugangscodes eingebettet, Mitglieder per `userId` referenziert), `sitzungen` (inkl. TTL-Index), `bilder` (ausgelagerte binäre Standortfotos als BSON `Binary` mit Eintragsbindung und Upload-TTL statt Base64 im Listendokument) und `rate_limits` (replikaübergreifende Rate-Limit-Fenster mit TTL-Index).
-- **Barrierefreiheit und Qualität**: Semantisches HTML5, WCAG-AA-Kontraste, Fokusfalle in modalen Dialogen (`role="alertdialog"`), Tastaturbedienbarkeit sowie automatisierte Frontend-, API-, Mobile-Domain-Paritäts- und MongoDB-Tests.
+- **Gemeinsame Fachlogik (`shared/`)**: Typen (`shared/types.ts` inkl. `AppKonfiguration`), Intervall-/Fälligkeitsberechnung (`shared/intervall.ts`) und Zugangscode-Hilfsfunktionen (`shared/codes.ts`) werden ohne Duplizierung von Frontend und Backend genutzt.
+- **Frontend (`src/`)**: React 19, TypeScript (`strict: true`) und Vite, entflochten in API-Client (`src/api/client.ts`), Custom Hooks (`src/hooks/useHashRoute.ts`, `src/hooks/usePflegeDaten.ts`), modulare Komponenten (`src/components/`) mit CSS Modules (`*.module.css`) und semantische Design-Tokens für Light Mode, automatischen **Dark Mode** (`color-scheme: light dark` & `prefers-color-scheme: dark`) sowie **Forced Colors Mode** (`src/index.css`, `src/styles/shared.css`).
+- **Backend (`server/`)**: Node.js 22+ mit Express 5 und nativer TypeScript-Ausführung (`node server/server.ts`, `strict: true`), gezielter Multi-Origin-CORS-Konfiguration (`credentials: true`, ohne Wildcard `*`), aktiver CSRF-`Origin`-Prüfung für schreibende Methoden (`POST`/`PUT`/`PATCH`/`DELETE`), globalen Sicherheitsheadern (`X-Content-Type-Options`, `X-Frame-Options`, `Referrer-Policy`), Dual-Auth (`HttpOnly`-Cookie im Browser, optional `Authorization: Bearer <token>` per `X-Auth-Mode: bearer` für native Mobile-Clients), Dummy-Hash-Verifikation gegen Timing-Seitenkanäle beim Login, konfigurierbarem `trust proxy` (`TRUST_PROXY`, Standard `false`) und `COOKIE_SECURE`, über MongoDB verteiltem Rate-Limiting (`429`), zentraler Auth-Middleware (`anmeldungPruefen`), `Cache-Control: no-store` auf privaten Endpunkten inklusive `/api/bilder/:bildId` sowie `/api/config`, `Location`-Headern bei `201 Created`, serverseitiger Eingabe- und Magic-Byte-Validierung, Upload-Quoten/TTL sowie rollenbasierter Autorisierung (`admin` vs. `mitglied`).
+- **Datenbank (MongoDB)**: Offizieller `mongodb`-Treiber mit atomaren Updates (`$set`, `$unset`, `$push`, `$pull`, `$inc`, `findOneAndUpdate`) und 14 Indizes (inkl. 3 TTL- und 2 Partial-Unique-Slot-Indizes) über die fünf Collections `benutzer`, `listen` (Einträge und Zugangscodes eingebettet, Mitglieder per `userId` referenziert), `sitzungen`, `bilder` (ausgelagerte binäre Standortfotos als BSON `Binary` mit Eintragsbindung und Upload-TTL) und `rate_limits` (replikaübergreifende Rate-Limit-Fenster).
+- **Barrierefreiheit und Qualität**: Semantisches HTML5, WCAG-2.2-AA-Kontraste in Light & Dark Mode, Skip-Link, dauerhafte Live-Region, Fokusfalle in modalen Dialogen (`role="alertdialog"`), vollständige WAI-ARIA-Pfeiltasten-Navigation (`Header`, `ListenKopf`, `Anmeldung`), `scroll-padding-top` für den fixierten Header sowie entkoppelte Unit-, Komponenten-, API-, Validierungs-, Mobile-Domain-Paritäts-, MongoDB- und Playwright-E2E-Tests (`> 75 %` Coverage auch ohne laufende MongoDB). Details siehe [`docs/ABSCHLUSSDOKUMENTATION.md`](docs/ABSCHLUSSDOKUMENTATION.md).
 
 ## Mobile Anwendung (`mobile/` · Aufgabe 5)
 
@@ -171,23 +175,24 @@ npm run dev
 
 - `npm run lint`: Prüft Frontend, Shared-Modul, Mobile-Domain-Tests und Backend mit ESLint.
 - `npm run typecheck`: Führt die strikte TypeScript-Typprüfung (`tsc -b`, `"strict": true`) für Client, Shared und Server aus.
-- `npm test`: Führt alle Frontend-, Komponenten-, API- und Mobile-Domain-Paritätstests mit Vitest aus (ohne MongoDB-Abhängigkeit).
-- `npm run test:mongo`: Führt gezielt die MongoDB-Integrationstests (`test/server/mongo.test.ts`) gegen eine laufende Instanz aus.
-- `npm run test:all`: Führt sämtliche Vitest-Suites inklusive MongoDB-Integrationstests aus.
-- `npm run test:coverage`: Führt die Tests ohne MongoDB mit V8-Coverage-Reporting (`coverage/`) aus.
-- `npm run test:coverage:all`: Führt sämtliche Tests inklusive MongoDB mit V8-Coverage-Reporting aus (wird in CI genutzt).
-- `npm run test:e2e`: Führt die Playwright-E2E-Smoke-Tests standardmäßig mit Chromium aus (inkl. Tastatur- und Mobile-/Reflow-Checks).
+- `npm test` / `npm run test:unit`: Führt das Vitest-Projekt `unit` (Komponenten-, Hook-, API-, Validierungs-, Rate-Limit- und Mobile-Domain-Paritätstests) ohne MongoDB-Abhängigkeit aus.
+- `npm run test:mongo`: Führt das Vitest-Projekt `mongo` (`test/server/mongo.test.ts`) gegen eine laufende MongoDB-Instanz aus.
+- `npm run test:all`: Führt sämtliche Vitest-Projekte (`unit` und `mongo`) aus.
+- `npm run test:coverage`: Führt das Projekt `unit` mit V8-Coverage-Reporting (`coverage/`) ohne MongoDB aus (**> 75 %** über alle Metriken).
+- `npm run test:coverage:all`: Führt `unit` und `mongo` mit V8-Coverage-Reporting aus (wird in CI genutzt).
+- `npm run test:e2e`: Führt die Playwright-E2E-Smoke-Tests standardmäßig mit Chromium aus (inkl. Pfeiltasten-Navigation, Skip-Link, Dark Mode sowie Mobile-/Reflow-Checks).
 - `npm run test:e2e:firefox` / `npm run test:e2e:webkit` / `npm run test:e2e:all`: Optionale Cross-Browser-Läufe (benötigen vorab `npx playwright install firefox webkit`).
 - `npm run build`: Erstellt den Produktions-Build im Ordner `dist/`.
 - `test/server/api.http`: Ausführbare REST-Client-Sammlung zum direkten Testen aller Endpunkte und Fehlerfälle (`400`, `401`, `403`, `404`, `409`, `415`).
 
 ## REST-API-Übersicht
 
-Alle geschützten Routen nutzen im Browser ein `HttpOnly`-Session-Cookie (`pflegerunde_session`). Native Mobile-Clients können beim Login/Registrieren über `X-Auth-Mode: bearer` zusätzlich ein Session-Token anfordern und per `Authorization: Bearer <token>` senden. Private API-Antworten (inklusive ausgelagerter Fotos) senden `Cache-Control: no-store`; `201 Created`-Antworten setzen einen `Location`-Header, der jeweils per `GET` auflösbar ist. Unverknüpfte Bild-Uploads laufen nach 15 Minuten automatisch per TTL ab und sind pro Liste begrenzt. Fehlerantworten liefern JSON im Format `{ "error": "..." }`.
+Alle geschützten Routen nutzen im Browser ein `HttpOnly`-Session-Cookie (`pflegerunde_session`). Native Mobile-Clients können beim Login/Registrieren über `X-Auth-Mode: bearer` zusätzlich ein Session-Token anfordern und per `Authorization: Bearer <token>` senden. Private API-Antworten (inklusive ausgelagerter Fotos) sowie `/api/config` senden `Cache-Control: no-store`; `201 Created`-Antworten setzen einen `Location`-Header, der jeweils per `GET` auflösbar ist. Unverknüpfte Bild-Uploads laufen nach 15 Minuten automatisch per TTL ab und sind pro Liste begrenzt. Fehlerantworten liefern JSON im Format `{ "error": "..." }`.
 
 | Methode | Pfad | Auth / Rolle | Zweck | Statuscodes |
 |---|---|---|---|---|
 | `GET` | `/api/health` | Öffentlich | Statusprüfung der API | `200` |
+| `GET` | `/api/config` | Öffentlich | Laufzeit-Konfiguration (`{ demoAktiv }`, gekoppelt an `SEED_DEMO`) | `200` |
 | `POST` | `/api/auth/register` | Öffentlich | Neues Konto anlegen & anmelden (mit Rate-Limit) | `201`, `400`, `409`, `429` |
 | `POST` | `/api/auth/login` | Öffentlich | Anmeldung per E-Mail/eindeutigem Namen & Passwort | `200`, `400`, `401`, `409`, `429` |
 | `POST` | `/api/auth/logout` | Öffentlich | Sitzung beenden & Cookie löschen | `204` |

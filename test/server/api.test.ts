@@ -374,6 +374,60 @@ describe('PflegeRunde Web-API (In-Memory)', () => {
       expect(sollDemoSeeden({})).toBe(true);
     });
 
+    it('liefert GET /api/config mit demoAktiv passend zu demoAktiv-Option und SEED_DEMO/NODE_ENV', async () => {
+      const testeConfig = async (optionen?: { demoAktiv?: boolean }) => {
+        const tempApp = createApp(store, optionen);
+        let tempServer!: Server;
+        await new Promise<void>((resolve) => {
+          tempServer = tempApp.listen(0, '127.0.0.1', () => resolve());
+        });
+        try {
+          const url = `http://127.0.0.1:${(tempServer.address() as AddressInfo).port}/api/config`;
+          const res = await fetch(url);
+          return {
+            status: res.status,
+            cacheControl: res.headers.get('cache-control'),
+            body: (await res.json()) as { demoAktiv: boolean },
+          };
+        } finally {
+          await new Promise<void>((resolve, reject) => {
+            tempServer.close((err) => (err ? reject(err) : resolve()));
+          });
+        }
+      };
+
+      expect(await testeConfig({ demoAktiv: true })).toEqual({
+        status: 200,
+        cacheControl: 'no-store',
+        body: { demoAktiv: true },
+      });
+      expect(await testeConfig({ demoAktiv: false })).toEqual({
+        status: 200,
+        cacheControl: 'no-store',
+        body: { demoAktiv: false },
+      });
+
+      const alterSeed = process.env.SEED_DEMO;
+      const alterEnv = process.env.NODE_ENV;
+      try {
+        process.env.SEED_DEMO = 'false';
+        process.env.NODE_ENV = 'development';
+        expect((await testeConfig()).body).toEqual({ demoAktiv: false });
+
+        delete process.env.SEED_DEMO;
+        process.env.NODE_ENV = 'production';
+        expect((await testeConfig()).body).toEqual({ demoAktiv: false });
+
+        process.env.SEED_DEMO = 'true';
+        expect((await testeConfig()).body).toEqual({ demoAktiv: true });
+      } finally {
+        if (alterSeed === undefined) delete process.env.SEED_DEMO;
+        else process.env.SEED_DEMO = alterSeed;
+        if (alterEnv === undefined) delete process.env.NODE_ENV;
+        else process.env.NODE_ENV = alterEnv;
+      }
+    });
+
     it('begrenzt Anmelde- und Beitrittsversuche mit 429 und ignoriert X-Forwarded-For ohne trustProxy', async () => {
       const limitApp = createApp(store, {
         rateLimit: { fensterMs: 60_000, maxAnfragen: 2 },

@@ -59,6 +59,7 @@ export function App() {
     if (!daten.aktiverBenutzer) {
       return (
         <Anmeldung
+          demoAktiv={daten.demoAktiv}
           onAnmelden={async (kennung, passwort) => {
             await daten.benutzerAnmelden(kennung, passwort);
             navigiere('/', { meldungBehalten: true });

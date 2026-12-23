@@ -134,6 +134,23 @@ describe('PflegeDetail', () => {
     );
     expect(screen.getByText('Nächster Termin').nextElementSibling).toHaveClass(styles.statusGruen);
 
+    // Weniger als 10 Stunden vor dem Termin (bald_faellig) zeigt weiterhin den grünen Textstatus
+    rerender(
+      <PflegeDetail
+        eintrag={taeglich}
+        listenName="WG-Haushalt"
+        jetzt={new Date('2026-11-13T12:00:00')}
+        onBearbeiten={vi.fn()}
+        onErledigt={vi.fn<() => Promise<void>>().mockResolvedValue(undefined)}
+        onLoeschen={vi.fn<() => Promise<void>>().mockResolvedValue(undefined)}
+        onZurueck={vi.fn()}
+      />,
+    );
+    expect(screen.getByText('Zuletzt versorgt am / von').nextElementSibling).toHaveClass(
+      styles.statusGruen,
+    );
+    expect(screen.getByText('Nächster Termin').nextElementSibling).toHaveClass(styles.statusGruen);
+
     // Zwei Stunden nach dem Termin (unter 15 % des 24-Stunden-Intervalls) zählt die Aufgabe als fällig (gelb)
     rerender(
       <PflegeDetail
