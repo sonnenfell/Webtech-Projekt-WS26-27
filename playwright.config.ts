@@ -1,6 +1,8 @@
 import { defineConfig, devices } from '@playwright/test';
 
-const executablePath = process.env.PLAYWRIGHT_CHROMIUM_EXECUTABLE_PATH?.trim() || undefined;
+const chromiumExecutablePath = process.env.PLAYWRIGHT_CHROMIUM_EXECUTABLE_PATH?.trim() || undefined;
+const firefoxExecutablePath = process.env.PLAYWRIGHT_FIREFOX_EXECUTABLE_PATH?.trim() || undefined;
+const webkitExecutablePath = process.env.PLAYWRIGHT_WEBKIT_EXECUTABLE_PATH?.trim() || undefined;
 
 export default defineConfig({
   testDir: './test/e2e',
@@ -12,12 +14,27 @@ export default defineConfig({
     baseURL: 'http://127.0.0.1:4173',
     trace: 'on-first-retry',
   },
+  // npm run test:e2e startet standardmäßig nur Chromium; Firefox und WebKit laufen optional über --project oder npm run test:e2e:all
   projects: [
     {
       name: 'chromium',
       use: {
         ...devices['Desktop Chrome'],
-        ...(executablePath ? { launchOptions: { executablePath } } : {}),
+        ...(chromiumExecutablePath ? { launchOptions: { executablePath: chromiumExecutablePath } } : {}),
+      },
+    },
+    {
+      name: 'firefox',
+      use: {
+        ...devices['Desktop Firefox'],
+        ...(firefoxExecutablePath ? { launchOptions: { executablePath: firefoxExecutablePath } } : {}),
+      },
+    },
+    {
+      name: 'webkit',
+      use: {
+        ...devices['Desktop Safari'],
+        ...(webkitExecutablePath ? { launchOptions: { executablePath: webkitExecutablePath } } : {}),
       },
     },
   ],

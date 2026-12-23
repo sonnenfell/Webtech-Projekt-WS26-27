@@ -5,6 +5,13 @@ on:
     branches: [main]
   pull_request:
     branches: [main]
+  workflow_dispatch:
+    inputs:
+      e2e_all_browsers:
+        description: Zusätzlich Firefox und WebKit in den E2E-Tests ausführen
+        type: boolean
+        required: false
+        default: false
 
 jobs:
   pruefung:
@@ -44,7 +51,7 @@ jobs:
         run: npm run typecheck
 
       - name: Tests mit Coverage ausführen (Frontend, API & MongoDB)
-        run: npm run test:coverage
+        run: npm run test:coverage:all
 
       - name: Coverage-Bericht als Artefakt hochladen
         if: always()
@@ -75,10 +82,20 @@ jobs:
         run: npm ci
 
       - name: Chromium für Playwright installieren
+        if: inputs.e2e_all_browsers != true
         run: npx playwright install --with-deps chromium
 
-      - name: Playwright-E2E-Smoke-Tests ausführen
+      - name: Alle Playwright-Browser installieren (Chromium, Firefox, WebKit)
+        if: inputs.e2e_all_browsers == true
+        run: npx playwright install --with-deps chromium firefox webkit
+
+      - name: Playwright-E2E-Smoke-Tests ausführen (Chromium)
+        if: inputs.e2e_all_browsers != true
         run: npm run test:e2e
+
+      - name: Playwright-E2E-Smoke-Tests ausführen (alle Browser)
+        if: inputs.e2e_all_browsers == true
+        run: npm run test:e2e:all
 
       - name: Playwright-Bericht bei Fehler hochladen
         if: failure()

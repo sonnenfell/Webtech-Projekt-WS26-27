@@ -171,9 +171,13 @@ npm run dev
 
 - `npm run lint`: Prüft Frontend, Shared-Modul, Mobile-Domain-Tests und Backend mit ESLint.
 - `npm run typecheck`: Führt die strikte TypeScript-Typprüfung (`tsc -b`, `"strict": true`) für Client, Shared und Server aus.
-- `npm test`: Führt alle Frontend-, API-, Mobile-Domain-Paritäts- und MongoDB-Integrationstests mit Vitest aus.
-- `npm run test:coverage`: Führt die Vitest-Tests mit V8-Coverage-Reporting (`coverage/`) aus.
-- `npm run test:e2e`: Führt die schlanken Playwright-E2E-Smoke-Tests (inkl. Tastatur- und Mobile-/Reflow-Checks) aus.
+- `npm test`: Führt alle Frontend-, Komponenten-, API- und Mobile-Domain-Paritätstests mit Vitest aus (ohne MongoDB-Abhängigkeit).
+- `npm run test:mongo`: Führt gezielt die MongoDB-Integrationstests (`test/server/mongo.test.ts`) gegen eine laufende Instanz aus.
+- `npm run test:all`: Führt sämtliche Vitest-Suites inklusive MongoDB-Integrationstests aus.
+- `npm run test:coverage`: Führt die Tests ohne MongoDB mit V8-Coverage-Reporting (`coverage/`) aus.
+- `npm run test:coverage:all`: Führt sämtliche Tests inklusive MongoDB mit V8-Coverage-Reporting aus (wird in CI genutzt).
+- `npm run test:e2e`: Führt die Playwright-E2E-Smoke-Tests standardmäßig mit Chromium aus (inkl. Tastatur- und Mobile-/Reflow-Checks).
+- `npm run test:e2e:firefox` / `npm run test:e2e:webkit` / `npm run test:e2e:all`: Optionale Cross-Browser-Läufe (benötigen vorab `npx playwright install firefox webkit`).
 - `npm run build`: Erstellt den Produktions-Build im Ordner `dist/`.
 - `test/server/api.http`: Ausführbare REST-Client-Sammlung zum direkten Testen aller Endpunkte und Fehlerfälle (`400`, `401`, `403`, `404`, `409`, `415`).
 
